@@ -1,10 +1,10 @@
-
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arena_estilo.dart';
+import 'almacen_tablas.dart';
 
 // ==========================================
 // EDITAR EQUIPO - ARENA MOUSTACHE
@@ -298,14 +298,10 @@ class _EditarEquipoState extends State<EditarEquipo> {
     try {
       final prefs = SharedPreferencesAsync();
 
-      final datosEquipos =
-      await prefs.getString('equipos');
-
       final datosCategorias =
       await prefs.getString(_claveCategorias);
 
-      final equiposCargados =
-      _leerRegistros(datosEquipos);
+      final equiposCargados = await AlmacenTablas.cargarEquipos();
 
       final categoriasCargadas =
       _leerRegistros(datosCategorias);
@@ -316,8 +312,12 @@ class _EditarEquipoState extends State<EditarEquipo> {
         equipos = equiposCargados;
         categorias = categoriasCargadas;
 
-        torneoSeleccionado = torneoAnterior;
-        categoriaSeleccionada = categoriaAnterior;
+        final torneos = _obtenerTorneos(categorias, equipos);
+        torneoSeleccionado = torneos.contains(torneoAnterior)
+            ? torneoAnterior : null;
+        final disponibles = _obtenerCategorias(torneoSeleccionado, categorias, equipos);
+        categoriaSeleccionada = disponibles.contains(categoriaAnterior)
+            ? categoriaAnterior : null;
 
         cargando = false;
       });
@@ -384,11 +384,14 @@ class _EditarEquipoState extends State<EditarEquipo> {
 
       if (!mounted) return;
 
+      final eliminado = !equipos.any(
+            (e) => _texto(e['id']) == _texto(equipo['id']),
+      );
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Equipo actualizado correctamente',
-          ),
+        SnackBar(
+          content: Text(eliminado
+              ? 'Equipo eliminado correctamente'
+              : 'Equipo actualizado correctamente'),
           backgroundColor: ArenaColores.negro,
           behavior: SnackBarBehavior.floating,
         ),
@@ -1219,9 +1222,7 @@ class _FormularioEditarEquipoState
     try {
       final prefs = SharedPreferencesAsync();
 
-      final equipos = _leerRegistros(
-        await prefs.getString('equipos'),
-      );
+      final equipos = await AlmacenTablas.cargarEquipos();
 
       final idActual =
       _texto(widget.equipo['id']);
@@ -1315,12 +1316,24 @@ class _FormularioEditarEquipoState
         actualizado['categoriaId'] = categoriaIdFinal;
       }
 
-      equipos[indice] = actualizado;
-
-      await prefs.setString(
-        'equipos',
-        jsonEncode(equipos),
-      );
+      final anterior = equipos[indice];
+      final cambioReal = _normalizar(_texto(anterior['torneo'])) !=
+          _normalizar(_texto(actualizado['torneo'])) ||
+          _normalizar(_texto(anterior['categoria'])) !=
+              _normalizar(_texto(actualizado['categoria']));
+      if (cambioReal) {
+        if (!mounted) return;
+        final confirmar = await confirmarOperacion(
+          titulo: 'CAMBIAR CLASIFICACIÓN',
+          mensaje: 'El equipo ${anterior['nombre']} pasará a '
+              '$torneoFinal · $categoriaFinal con estadísticas en cero. '
+              'No recuperará sus puntos anteriores si vuelve a la categoría. '
+              'Los puntos de sus rivales y las cédulas guardadas se conservan.',
+          accion: 'CAMBIAR',
+        );
+        if (!mounted || !confirmar) return;
+      }
+      await AlmacenTablas.actualizarEquipo(actualizado);
 
       if (!mounted) return;
 
@@ -1335,6 +1348,75 @@ class _FormularioEditarEquipoState
           guardando = false;
         });
       }
+    }
+  }
+
+  // ==========================================
+  // CONFIRMACIÓN Y ELIMINACIÓN DEFINITIVA
+  // ==========================================
+
+  Future<bool> confirmarOperacion({
+    required String titulo,
+    required String mensaje,
+    required String accion,
+    bool eliminar = false,
+  }) async {
+    final resultado = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogo) => AlertDialog(
+        backgroundColor: const Color(0xFF211416),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: ArenaColores.dorado),
+        ),
+        icon: Icon(eliminar ? Icons.delete_outline : Icons.swap_horiz,
+            color: ArenaColores.dorado, size: 38),
+        title: Text(titulo, textAlign: TextAlign.center,
+            style: const TextStyle(color: ArenaColores.dorado,
+                fontWeight: FontWeight.w900, fontSize: 19)),
+        content: Text(mensaje, style: const TextStyle(color: Colors.white,
+            height: 1.4)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogo, false),
+            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+            child: const Text('CANCELAR'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogo, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: eliminar ? const Color(0xFF8C2024) : ArenaColores.dorado,
+              foregroundColor: eliminar ? Colors.white : ArenaColores.negro,
+            ),
+            child: Text(accion),
+          ),
+        ],
+      ),
+    );
+    return resultado == true;
+  }
+
+  Future<void> eliminarEquipoDefinitivamente() async {
+    if (guardando) return;
+    setState(() => guardando = true);
+    try {
+      final confirmar = await confirmarOperacion(
+        titulo: 'ELIMINAR EQUIPO',
+        mensaje: 'Se eliminará definitivamente ${_texto(widget.equipo['nombre'])}, '
+            'su plantilla y sus estadísticas. Esta acción no se puede deshacer. '
+            'Se conservan las cédulas y los puntos de sus antiguos rivales.',
+        accion: 'ELIMINAR',
+        eliminar: true,
+      );
+      if (!mounted || !confirmar) return;
+      await AlmacenTablas.eliminarEquipo(_texto(widget.equipo['id']));
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      mostrarMensaje('No se pudo eliminar el equipo: $e');
+    } finally {
+      if (mounted) setState(() => guardando = false);
     }
   }
 
@@ -1702,6 +1784,21 @@ class _FormularioEditarEquipoState
                   fontSize: 16,
                   letterSpacing: 1,
                 ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: guardando ? null : eliminarEquipoDefinitivamente,
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('ELIMINAR EQUIPO',
+                  style: TextStyle(fontWeight: FontWeight.w900)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: ArenaColores.rojo,
+                side: const BorderSide(color: ArenaColores.rojo, width: 1.4),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
           ),

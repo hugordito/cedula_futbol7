@@ -39,6 +39,9 @@ dependencies:
   signature: ^6.4.0
   pdf: ^3.13.1
   printing: ^5.15.1
+  share_plus: 11.1.0
+  cross_file: ^0.3.5+5
+  file_saver: 0.7.0
 
 dev_dependencies:
   flutter_test:

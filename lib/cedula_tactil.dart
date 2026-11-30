@@ -1,10 +1,11 @@
-
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'firma_dialog.dart';
 import 'bloques_faltas.dart';
 import 'selector_torneo_categoria.dart';
+import 'arena_estilo.dart';
+
 
 class CedulaTactil extends StatefulWidget {
   final Map<String, TextEditingController> campos;
@@ -17,14 +18,20 @@ class CedulaTactil extends StatefulWidget {
   final List<Map<String, dynamic>> marcasVisuales;
 
   final Map<String, String> firmas;
+
   final VoidCallback onCamposActualizados;
+
   final ValueChanged<List<Map<String, dynamic>>>
   onEventosActualizados;
+
   final ValueChanged<Map<String, String>>
   onFirmasActualizadas;
 
   final Future<void> Function() onEditarEquipos;
   final Future<void> Function() onEditarShootouts;
+  // Opcional: el historial no proporciona este callback.
+  final void Function(String lado, Map<String, dynamic> jugador)?
+  onAgregarJugador;
   final ValueChanged<List<Map<String, dynamic>>>
   onFaltasBloquesActualizadas;
   final ValueChanged<List<Map<String, dynamic>>>
@@ -45,6 +52,7 @@ class CedulaTactil extends StatefulWidget {
     required this.onFirmasActualizadas,
     required this.onEditarEquipos,
     required this.onEditarShootouts,
+    this.onAgregarJugador,
     required this.onFaltasBloquesActualizadas,
     required this.onMarcasVisualesActualizadas,
   });
@@ -56,7 +64,6 @@ class CedulaTactil extends StatefulWidget {
 
 class _CedulaTactilState extends State<CedulaTactil> {
   static const int maxJugadores = 20;
-
   static const List<String> clavesFirmas = [
     'firmaLocal',
     'firmaArbitro1',
@@ -125,8 +132,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
 
         return int.tryParse(
           item['numero'].toString(),
-        ) ==
-            numero;
+        ) == numero;
       },
     ).length;
 
@@ -144,8 +150,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
 
         return int.tryParse(
           item['numero'].toString(),
-        ) ==
-            numero;
+        ) == numero;
       },
     ).length;
 
@@ -160,6 +165,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
     );
   }
 
+
   // =========================================
   // EDITAR DATOS GENERALES TOCANDO LA HOJA
   // =========================================
@@ -172,8 +178,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
       await SelectorTorneoCategoria.seleccionar(
         context: context,
         campos: widget.campos,
-        onCamposActualizados:
-        widget.onCamposActualizados,
+        onCamposActualizados: widget.onCamposActualizados,
         desdeCategoria: clave == 'categoria',
       );
       return;
@@ -310,6 +315,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
         Map<String, String>.from(widget.firmas);
 
         nuevasFirmas.remove(clave);
+
         widget.onFirmasActualizadas(nuevasFirmas);
         aviso('Firma eliminada');
         return;
@@ -336,6 +342,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
     Map<String, String>.from(widget.firmas);
 
     nuevasFirmas[clave] = base64Encode(imagen);
+
     widget.onFirmasActualizadas(nuevasFirmas);
 
     aviso('Firma guardada en la cédula');
@@ -425,7 +432,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
   }
 
   // =========================================
-  // REGISTRO TÁCTIL DE ACONTECIMIENTOS
+  // REGISTRO TACTIL DE ACONTECIMIENTOS
   // =========================================
 
   Future<void> editarEvento(
@@ -753,7 +760,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
   }
 
   // =========================================
-  // CELDAS TÁCTILES
+  // CELDAS TACTILES
   // =========================================
 
   Widget celda(
@@ -961,6 +968,245 @@ class _CedulaTactilState extends State<CedulaTactil> {
   // 20 JUGADORES POR EQUIPO
   // =========================================
 
+  // ALTA TÁCTIL DE JUGADORES EN FILAS VACÍAS.
+  VoidCallback? tocarFilaVacia(String lado, int indice, int cantidad) {
+    if (indice < cantidad || equipo(lado) == null ||
+        widget.onAgregarJugador == null) {
+      return null;
+    }
+    return () => agregarJugadorTactil(lado);
+  }
+
+  Future<void> agregarJugadorTactil(String lado) async {
+    final seleccionado = equipo(lado);
+    final alta = widget.onAgregarJugador;
+    if (seleccionado == null || alta == null) return;
+    final id = seleccionado['id']?.toString();
+    final plantilla = jugadores(lado);
+    if (plantilla.length >= maxJugadores) {
+      aviso('El equipo ya tiene 20 jugadores.');
+      return;
+    }
+    final form = GlobalKey<FormState>();
+    String numeroTexto = '';
+    String nombre = '';
+    const dorado = ArenaColores.dorado;
+    const claro = Color(0xFFF3E9DF);
+    const error = Color(0xFFFFAAA5);
+
+    InputDecoration decoracion(String ayuda, IconData icono) {
+      OutlineInputBorder borde(Color color, {double ancho = 1}) =>
+          OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: color, width: ancho),
+          );
+      return InputDecoration(
+        hintText: ayuda,
+        hintStyle: const TextStyle(color: Color(0xFFAC9E9B)),
+        prefixIcon: Icon(icono, color: dorado, size: 22),
+        filled: true,
+        fillColor: const Color(0xFF171316),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14, vertical: 16,
+        ),
+        counterText: '',
+        border: borde(const Color(0xFF806747)),
+        enabledBorder: borde(const Color(0xFF806747)),
+        focusedBorder: borde(dorado, ancho: 1.8),
+        errorBorder: borde(error),
+        focusedErrorBorder: borde(error, ancho: 1.8),
+        errorStyle: const TextStyle(color: error),
+        errorMaxLines: 2,
+      );
+    }
+
+    final respuesta = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogo) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 490),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF59181C), Color(0xFF251519), Color(0xFF120D10)],
+              ),
+              border: Border.all(color: dorado, width: 1.4),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(22),
+              child: Form(
+                key: form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(Icons.person_add, color: dorado, size: 42),
+                    const SizedBox(height: 10),
+                    const ArenaTextoMetalico(
+                      texto: 'AGREGAR JUGADOR', tamano: 23, dorado: true,
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF191316),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF806747)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.shield, color: dorado, size: 29),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(lado.toUpperCase(), style: const TextStyle(
+                                  color: dorado, fontSize: 11,
+                                  fontWeight: FontWeight.w800, letterSpacing: 1.2,
+                                )),
+                                const SizedBox(height: 4),
+                                Text('${seleccionado['nombre']}'.toUpperCase(),
+                                    style: const TextStyle(color: claro,
+                                        fontSize: 17, fontWeight: FontWeight.w900)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text('${plantilla.length}/$maxJugadores',
+                              style: const TextStyle(color: dorado,
+                                  fontSize: 13, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Text('NÚMERO DE CAMISETA', style: TextStyle(
+                      color: dorado, fontSize: 12, fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    )),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      autofocus: true,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      maxLength: 2,
+                      cursorColor: dorado,
+                      style: const TextStyle(color: claro, fontSize: 17,
+                          fontWeight: FontWeight.w700),
+                      decoration: decoracion('Del 1 al 99', Icons.tag),
+                      onChanged: (valor) => numeroTexto = valor.trim(),
+                      validator: (valor) {
+                        final numero = int.tryParse(valor?.trim() ?? '');
+                        if (numero == null || numero < 1 || numero > 99) {
+                          return 'Número del 1 al 99.';
+                        }
+                        if (plantilla.any((j) =>
+                        int.tryParse('${j['numero']}') == numero)) {
+                          return 'Ese número ya está registrado.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    const Text('NOMBRE DEL JUGADOR', style: TextStyle(
+                      color: dorado, fontSize: 12, fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    )),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.done,
+                      cursorColor: dorado,
+                      style: const TextStyle(color: claro, fontSize: 16),
+                      decoration: decoracion('Escribe el nombre', Icons.person_outline),
+                      onChanged: (valor) => nombre = valor.trim(),
+                      validator: (valor) => (valor?.trim().isEmpty ?? true)
+                          ? 'Escribe el nombre del jugador.' : null,
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF241C1C),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFF6B5035)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.info_outline, color: dorado, size: 20),
+                          SizedBox(width: 10),
+                          Expanded(child: Text(
+                            'Se añadirá al equipo al guardar definitivamente la cédula.',
+                            style: TextStyle(color: claro, fontSize: 12, height: 1.35),
+                          )),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: claro,
+                              side: const BorderSide(color: Color(0xFF9D8B85)),
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () => Navigator.pop(dialogo),
+                            child: const FittedBox(fit: BoxFit.scaleDown, child: Text('CANCELAR',
+                                style: TextStyle(fontWeight: FontWeight.w900))),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: dorado,
+                              foregroundColor: const Color(0xFF241418),
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () {
+                              if (!(form.currentState?.validate() ?? false)) return;
+                              Navigator.pop(dialogo, <String, dynamic>{
+                                'numero': int.parse(numeroTexto), 'nombre': nombre,
+                              });
+                            },
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                Icon(Icons.person_add, size: 19),
+                                SizedBox(width: 7),
+                                Text('AGREGAR', style: TextStyle(fontWeight: FontWeight.w900)),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || respuesta == null ||
+        equipo(lado)?['id']?.toString() != id) {
+      return;
+    }
+    alta(lado, respuesta);
+  }
+
   Widget tablaJugadores(String lado) {
     final plantilla = jugadores(lado);
 
@@ -1001,11 +1247,14 @@ class _CedulaTactilState extends State<CedulaTactil> {
             for (int i = 0; i < maxJugadores; i++)
               TableRow(
                 children: [
-                  celda('${i + 1}'),
+                  celda('${i + 1}',
+                    tocar: tocarFilaVacia(lado, i, plantilla.length),
+                  ),
                   celda(
                     i < plantilla.length
                         ? '${plantilla[i]['numero']}'
                         : '',
+                    tocar: tocarFilaVacia(lado, i, plantilla.length),
                   ),
                   celda(
                     i < plantilla.length
@@ -1020,7 +1269,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
                         '${plantilla[i]['numero']}',
                       ),
                     )
-                        : null,
+                        : tocarFilaVacia(lado, i, plantilla.length),
                   ),
                   for (final tipo in [
                     'gol',
@@ -1049,7 +1298,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
                         tipo == 'amarilla' ||
                             tipo == 'roja',
                       )
-                          : null,
+                          : tocarFilaVacia(lado, i, plantilla.length),
                     ),
                 ],
               ),
@@ -1104,7 +1353,9 @@ class _CedulaTactilState extends State<CedulaTactil> {
           'GOLES - ${lado.toUpperCase()}',
           tocar: () => editarEvento(lado, 'gol'),
         ),
-        for (int bloque = 0; bloque < bloques; bloque++)
+        for (int bloque = 0;
+        bloque < bloques;
+        bloque++)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Table(
@@ -1367,7 +1618,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
   }
 
   // =========================================
-  // CUERPO TÉCNICO
+  // CUERPO TECNICO
   // =========================================
 
   Widget cuerpoTecnico(String lado) {
@@ -1601,12 +1852,13 @@ class _CedulaTactilState extends State<CedulaTactil> {
             BloquesFaltas(
               equipoLocal: widget.equipoLocal,
               equipoVisitante: widget.equipoVisitante,
+
               faltas: widget.faltasBloques,
               marcasVisuales: widget.marcasVisuales,
-              onFaltasActualizadas:
-              widget.onFaltasBloquesActualizadas,
-              onMarcasActualizadas:
-              widget.onMarcasVisualesActualizadas,
+
+              onFaltasActualizadas: widget.onFaltasBloquesActualizadas,
+
+              onMarcasActualizadas: widget.onMarcasVisualesActualizadas,
             ),
 
             seccion('DEFINICIÓN EN SHOOT OUT'),
@@ -1650,7 +1902,8 @@ class _CedulaTactilState extends State<CedulaTactil> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, espacio) {
-        final anchoHoja = (espacio.maxWidth - 24)
+        final anchoHoja =
+        (espacio.maxWidth - 24)
             .clamp(720.0, 850.0)
             .toDouble();
 

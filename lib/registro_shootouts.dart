@@ -44,9 +44,7 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
   }
 
   Map<String, dynamic> equipoDe(String lado) {
-    return lado == 'local'
-        ? widget.equipoLocal
-        : widget.equipoVisitante;
+    return lado == 'local' ? widget.equipoLocal : widget.equipoVisitante;
   }
 
   String nombreEquipo(String lado) {
@@ -78,20 +76,15 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
   }
 
   int aciertosDe(String lado) {
-    return intentosDe(lado)
-        .where((e) => e['resultado'] == 'gol')
-        .length;
+    return intentosDe(lado).where((e) => e['resultado'] == 'gol').length;
   }
 
   void mostrarMensaje(String texto) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(texto),
-        backgroundColor: vinoOscuro,
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(texto), backgroundColor: vinoOscuro));
   }
 
   void _sincronizarJugadorSeleccionado() {
@@ -104,24 +97,20 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
     }
 
     final existe = jugadores.any((j) {
-      return int.tryParse(j['numero'].toString()) ==
-          numeroJugadorSeleccionado;
+      return int.tryParse(j['numero'].toString()) == numeroJugadorSeleccionado;
     });
 
     if (!existe) {
       numeroJugadorSeleccionado = int.tryParse(
         jugadores.first['numero'].toString(),
       );
-      nombreJugadorSeleccionado =
-          jugadores.first['nombre'].toString();
+      nombreJugadorSeleccionado = jugadores.first['nombre'].toString();
     } else {
       final jugador = jugadores.firstWhere(
-            (j) =>
-        int.tryParse(j['numero'].toString()) ==
-            numeroJugadorSeleccionado,
+        (j) =>
+            int.tryParse(j['numero'].toString()) == numeroJugadorSeleccionado,
       );
-      nombreJugadorSeleccionado =
-          jugador['nombre'].toString();
+      nombreJugadorSeleccionado = jugador['nombre'].toString();
     }
   }
 
@@ -136,9 +125,7 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
     final listaLado = intentosDe(ladoSeleccionado);
 
     if (listaLado.length >= 8) {
-      mostrarMensaje(
-        'Solo se permiten 8 intentos por equipo',
-      );
+      mostrarMensaje('Solo se permiten 8 intentos por equipo');
       return;
     }
 
@@ -185,9 +172,7 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
         ),
       ),
       child: Container(
-        decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.20),
-        ),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.20)),
         child: child,
       ),
     );
@@ -202,13 +187,10 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
       decoration: BoxDecoration(
         color: blancoPanel,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(
-          color: dorado,
-          width: 1.4,
-        ),
+        border: Border.all(color: dorado, width: 1.4),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.28),
+            color: Colors.black.withValues(alpha: 0.28),
             blurRadius: 18,
             offset: const Offset(0, 10),
           ),
@@ -222,11 +204,7 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
     return ShaderMask(
       shaderCallback: (bounds) {
         return const LinearGradient(
-          colors: [
-            Color(0xFFFFF2A6),
-            Color(0xFFE8C15B),
-            Color(0xFFB8860B),
-          ],
+          colors: [Color(0xFFFFF2A6), Color(0xFFE8C15B), Color(0xFFB8860B)],
         ).createShader(bounds);
       },
       child: Text(
@@ -245,25 +223,14 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
   Widget _encabezado() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 18,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [
-            vinoMedio,
-            vinoOscuro,
-          ],
-        ),
-        border: Border.all(
-          color: dorado,
-          width: 1.5,
-        ),
+        gradient: const LinearGradient(colors: [vinoMedio, vinoOscuro]),
+        border: Border.all(color: dorado, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.30),
+            color: Colors.black.withValues(alpha: 0.30),
             blurRadius: 16,
             offset: const Offset(0, 8),
           ),
@@ -271,22 +238,15 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
       ),
       child: Column(
         children: [
-          const Icon(
-            Icons.sports_soccer,
-            size: 42,
-            color: dorado,
-          ),
+          const Icon(Icons.sports_soccer, size: 42, color: dorado),
           const SizedBox(height: 10),
-          _tituloMetalico(
-            'DEFINICIÓN EN SHOOT OUT',
-            tamano: 27,
-          ),
+          _tituloMetalico('DEFINICIÓN EN SHOOT OUT', tamano: 27),
           const SizedBox(height: 8),
           Text(
             'Registra hasta 8 intentos por equipo.\nEstos goles se cuentan por separado del marcador principal.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white.withOpacity(0.92),
+              color: Colors.white.withValues(alpha: 0.92),
               fontSize: 14.5,
               height: 1.35,
               fontWeight: FontWeight.w500,
@@ -314,38 +274,28 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
 
   Widget _dropdownLado() {
     return DropdownButtonFormField<String>(
-      value: ladoSeleccionado,
+      initialValue: ladoSeleccionado,
       decoration: InputDecoration(
         labelText: 'Equipo',
         labelStyle: const TextStyle(
           fontWeight: FontWeight.w700,
           color: vinoOscuro,
         ),
-        prefixIcon: const Icon(
-          Icons.shield,
-          color: rojoArena,
-        ),
+        prefixIcon: const Icon(Icons.shield, color: rojoArena),
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 16,
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(
-            color: dorado.withOpacity(0.75),
-          ),
+          borderSide: BorderSide(color: dorado.withValues(alpha: 0.75)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(
-            color: dorado,
-            width: 1.8,
-          ),
+          borderSide: const BorderSide(color: dorado, width: 1.8),
         ),
       ),
       dropdownColor: Colors.white,
@@ -354,18 +304,14 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
           value: 'local',
           child: Text(
             'LOCAL: ${nombreEquipo('local')}',
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
         DropdownMenuItem<String>(
           value: 'visitante',
           child: Text(
             'VISITANTE: ${nombreEquipo('visitante')}',
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
       ],
@@ -384,79 +330,63 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
     final jugadores = jugadoresDe(ladoSeleccionado);
 
     return DropdownButtonFormField<int>(
-      value: numeroJugadorSeleccionado,
+      key: ValueKey(ladoSeleccionado),
+      initialValue: numeroJugadorSeleccionado,
       decoration: InputDecoration(
         labelText: 'Jugador',
         labelStyle: const TextStyle(
           fontWeight: FontWeight.w700,
           color: vinoOscuro,
         ),
-        prefixIcon: const Icon(
-          Icons.person,
-          color: rojoArena,
-        ),
+        prefixIcon: const Icon(Icons.person, color: rojoArena),
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 16,
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(
-            color: dorado.withOpacity(0.75),
-          ),
+          borderSide: BorderSide(color: dorado.withValues(alpha: 0.75)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(
-            color: dorado,
-            width: 1.8,
-          ),
+          borderSide: const BorderSide(color: dorado, width: 1.8),
         ),
       ),
       items: jugadores.map((jugador) {
-        final numero = int.tryParse(
-          jugador['numero'].toString(),
-        );
+        final numero = int.tryParse(jugador['numero'].toString());
         final nombre = jugador['nombre'].toString();
 
         return DropdownMenuItem<int>(
           value: numero,
           child: Text(
             '#${jugador['numero']} · $nombre',
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         );
       }).toList(),
       onChanged: jugadores.isEmpty
           ? null
           : (valor) {
-        if (valor == null) return;
+              if (valor == null) return;
 
-        final jugador = jugadores.firstWhere(
-              (j) =>
-          int.tryParse(j['numero'].toString()) ==
-              valor,
-        );
+              final jugador = jugadores.firstWhere(
+                (j) => int.tryParse(j['numero'].toString()) == valor,
+              );
 
-        setState(() {
-          numeroJugadorSeleccionado = valor;
-          nombreJugadorSeleccionado =
-              jugador['nombre'].toString();
-        });
-      },
+              setState(() {
+                numeroJugadorSeleccionado = valor;
+                nombreJugadorSeleccionado = jugador['nombre'].toString();
+              });
+            },
     );
   }
 
   Widget _dropdownResultado() {
     return DropdownButtonFormField<String>(
-      value: resultadoSeleccionado,
+      initialValue: resultadoSeleccionado,
       decoration: InputDecoration(
         labelText: 'Resultado',
         labelStyle: const TextStyle(
@@ -464,12 +394,8 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
           color: vinoOscuro,
         ),
         prefixIcon: Icon(
-          resultadoSeleccionado == 'gol'
-              ? Icons.check_circle
-              : Icons.cancel,
-          color: resultadoSeleccionado == 'gol'
-              ? verdeExito
-              : rojoArena,
+          resultadoSeleccionado == 'gol' ? Icons.check_circle : Icons.cancel,
+          color: resultadoSeleccionado == 'gol' ? verdeExito : rojoArena,
         ),
         filled: true,
         fillColor: Colors.white,
@@ -477,37 +403,24 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
           horizontal: 14,
           vertical: 16,
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(
-            color: dorado.withOpacity(0.75),
-          ),
+          borderSide: BorderSide(color: dorado.withValues(alpha: 0.75)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(
-            color: dorado,
-            width: 1.8,
-          ),
+          borderSide: const BorderSide(color: dorado, width: 1.8),
         ),
       ),
       items: const [
         DropdownMenuItem<String>(
           value: 'gol',
-          child: Text(
-            'Gol',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
+          child: Text('Gol', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         DropdownMenuItem<String>(
           value: 'fallo',
-          child: Text(
-            'Falló',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
+          child: Text('Falló', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
       ],
       onChanged: (valor) {
@@ -538,16 +451,11 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
           child: Ink(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              gradient: const LinearGradient(
-                colors: [vinoMedio, vinoOscuro],
-              ),
-              border: Border.all(
-                color: dorado,
-                width: 1.5,
-              ),
+              gradient: const LinearGradient(colors: [vinoMedio, vinoOscuro]),
+              border: Border.all(color: dorado, width: 1.5),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.22),
+                  color: Colors.black.withValues(alpha: 0.22),
                   blurRadius: 10,
                   offset: const Offset(0, 5),
                 ),
@@ -556,10 +464,7 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  icono,
-                  color: doradoSuave,
-                ),
+                Icon(icono, color: doradoSuave),
                 const SizedBox(width: 10),
                 Text(
                   texto,
@@ -587,27 +492,22 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: dorado.withOpacity(0.9),
-        ),
+        border: Border.all(color: dorado.withValues(alpha: 0.9)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.12),
+            color: Colors.black.withValues(alpha: 0.12),
             blurRadius: 12,
             offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Icon(
-                lado == 'local'
-                    ? Icons.home_filled
-                    : Icons.flight_takeoff,
+                lado == 'local' ? Icons.home_filled : Icons.flight_takeoff,
                 color: rojoArena,
               ),
               const SizedBox(width: 8),
@@ -644,20 +544,15 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
           else
             ...lista.map((intento) {
               return Container(
-                margin: const EdgeInsets.only(
-                  bottom: 10,
-                ),
+                margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF9F7F2),
-                  borderRadius:
-                  BorderRadius.circular(16),
-                  border: Border.all(
-                    color: dorado.withOpacity(0.55),
-                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: dorado.withValues(alpha: 0.55)),
                 ),
                 child: Row(
                   children: [
@@ -671,33 +566,25 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
                           ),
                           children: [
                             TextSpan(
-                              text:
-                              '${intento['orden']}. ',
+                              text: '${intento['orden']}. ',
                               style: const TextStyle(
-                                fontWeight:
-                                FontWeight.w900,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
                             TextSpan(
                               text:
-                              '#${intento['numero']} ${intento['nombre']}\n',
+                                  '#${intento['numero']} ${intento['nombre']}\n',
                               style: const TextStyle(
-                                fontWeight:
-                                FontWeight.w700,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             TextSpan(
-                              text: intento[
-                              'resultado'] ==
-                                  'gol'
+                              text: intento['resultado'] == 'gol'
                                   ? 'GOL'
                                   : 'FALLÓ',
                               style: TextStyle(
-                                fontWeight:
-                                FontWeight.w900,
-                                color: intento[
-                                'resultado'] ==
-                                    'gol'
+                                fontWeight: FontWeight.w900,
+                                color: intento['resultado'] == 'gol'
                                     ? verdeExito
                                     : rojoArena,
                               ),
@@ -707,12 +594,8 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () =>
-                          eliminarIntento(intento),
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        color: vinoOscuro,
-                      ),
+                      onPressed: () => eliminarIntento(intento),
+                      icon: const Icon(Icons.delete_outline, color: vinoOscuro),
                     ),
                   ],
                 ),
@@ -729,10 +612,7 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
       appBar: AppBar(
         title: const Text(
           'SHOOT OUTS',
-          style: TextStyle(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.5,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5),
         ),
         backgroundColor: vinoOscuro,
         foregroundColor: Colors.white,
@@ -742,9 +622,7 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 1100,
-              ),
+              constraints: const BoxConstraints(maxWidth: 1100),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(18),
                 child: Column(
@@ -753,15 +631,13 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
                     const SizedBox(height: 18),
                     _panelPrincipal(
                       child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
                             'REGISTRO DE INTENTOS',
                             style: TextStyle(
                               fontSize: 20,
-                              fontWeight:
-                              FontWeight.w900,
+                              fontWeight: FontWeight.w900,
                               color: vinoOscuro,
                             ),
                           ),
@@ -788,47 +664,34 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
                     const SizedBox(height: 18),
                     LayoutBuilder(
                       builder: (context, espacio) {
-                        final dosColumnas =
-                            espacio.maxWidth >= 780;
+                        final dosColumnas = espacio.maxWidth >= 780;
 
                         if (!dosColumnas) {
                           return Column(
                             children: [
                               _resumenEquipo('local'),
                               const SizedBox(height: 16),
-                              _resumenEquipo(
-                                  'visitante'),
+                              _resumenEquipo('visitante'),
                             ],
                           );
                         }
 
                         return Row(
-                          crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: _resumenEquipo(
-                                  'local'),
-                            ),
+                            Expanded(child: _resumenEquipo('local')),
                             const SizedBox(width: 16),
-                            Expanded(
-                              child: _resumenEquipo(
-                                  'visitante'),
-                            ),
+                            Expanded(child: _resumenEquipo('visitante')),
                           ],
                         );
                       },
                     ),
                     const SizedBox(height: 18),
                     _botonMetalico(
-                      texto:
-                      'GUARDAR SHOOT OUTS EN LA CÉDULA',
+                      texto: 'GUARDAR SHOOT OUTS EN LA CÉDULA',
                       icono: Icons.save_alt,
                       onPressed: () {
-                        Navigator.pop(
-                          context,
-                          intentos,
-                        );
+                        Navigator.pop(context, intentos);
                       },
                     ),
                     const SizedBox(height: 20),

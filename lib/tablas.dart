@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'arena_estilo.dart';
 import 'motor_tablas.dart';
 import 'almacen_tablas.dart';
+import 'exportar_tabla_png.dart';
 
 // ==============================================
 // MÓDULO TABLAS
@@ -20,8 +21,7 @@ class Tablas extends StatefulWidget {
 }
 
 class _TablasState extends State<Tablas> {
-  final SharedPreferencesAsync prefs =
-  SharedPreferencesAsync();
+  final SharedPreferencesAsync prefs = SharedPreferencesAsync();
 
   List<Map<String, dynamic>> registros = [];
 
@@ -42,29 +42,17 @@ class _TablasState extends State<Tablas> {
   }
 
   String normalizar(dynamic valor) {
-    return MotorTablas.normalizar(
-      MotorTablas.texto(valor),
-    );
+    return MotorTablas.normalizar(MotorTablas.texto(valor));
   }
 
-  List<Map<String, dynamic>> convertirLista(
-      String? texto,
-      ) {
+  List<Map<String, dynamic>> convertirLista(String? texto) {
     final datos = jsonDecode(texto ?? '[]');
 
     if (datos is! List) {
-      throw const FormatException(
-        'Formato de almacenamiento inválido.',
-      );
+      throw const FormatException('Formato de almacenamiento inválido.');
     }
 
-    return datos
-        .map(
-          (item) => Map<String, dynamic>.from(
-        item as Map,
-      ),
-    )
-        .toList();
+    return datos.map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
   // ==============================================
@@ -80,9 +68,7 @@ class _TablasState extends State<Tablas> {
     });
 
     try {
-      final texto = await prefs.getString(
-        'torneos_categorias',
-      );
+      final texto = await prefs.getString('torneos_categorias');
 
       final lista = convertirLista(texto);
 
@@ -99,8 +85,7 @@ class _TablasState extends State<Tablas> {
 
       setState(() {
         cargando = false;
-        error =
-        'No se pudieron cargar los torneos: $e';
+        error = 'No se pudieron cargar los torneos: $e';
       });
     }
   }
@@ -113,25 +98,16 @@ class _TablasState extends State<Tablas> {
     final unicos = <String, String>{};
 
     for (final registro in registros) {
-      final nombre = MotorTablas.texto(
-        registro['torneo'],
-      );
+      final nombre = MotorTablas.texto(registro['torneo']);
 
       if (nombre.isNotEmpty) {
-        unicos.putIfAbsent(
-          normalizar(nombre),
-              () => nombre,
-        );
+        unicos.putIfAbsent(normalizar(nombre), () => nombre);
       }
     }
 
     final resultado = unicos.values.toList();
 
-    resultado.sort(
-          (a, b) => normalizar(a).compareTo(
-        normalizar(b),
-      ),
-    );
+    resultado.sort((a, b) => normalizar(a).compareTo(normalizar(b)));
 
     return resultado;
   }
@@ -148,30 +124,20 @@ class _TablasState extends State<Tablas> {
     final unicas = <String, String>{};
 
     for (final registro in registros) {
-      if (normalizar(registro['torneo']) !=
-          normalizar(torneoSeleccionado)) {
+      if (normalizar(registro['torneo']) != normalizar(torneoSeleccionado)) {
         continue;
       }
 
-      final categoria = MotorTablas.texto(
-        registro['categoria'],
-      );
+      final categoria = MotorTablas.texto(registro['categoria']);
 
       if (categoria.isNotEmpty) {
-        unicas.putIfAbsent(
-          normalizar(categoria),
-              () => categoria,
-        );
+        unicas.putIfAbsent(normalizar(categoria), () => categoria);
       }
     }
 
     final resultado = unicas.values.toList();
 
-    resultado.sort(
-          (a, b) => normalizar(a).compareTo(
-        normalizar(b),
-      ),
-    );
+    resultado.sort((a, b) => normalizar(a).compareTo(normalizar(b)));
 
     return resultado;
   }
@@ -186,11 +152,7 @@ class _TablasState extends State<Tablas> {
 
     if (torneo == null || categoria == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Selecciona el torneo y la categoría.',
-          ),
-        ),
+        const SnackBar(content: Text('Selecciona el torneo y la categoría.')),
       );
 
       return;
@@ -199,10 +161,7 @@ class _TablasState extends State<Tablas> {
     await Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => TablaGeneral(
-          torneo: torneo,
-          categoria: categoria,
-        ),
+        builder: (_) => TablaGeneral(torneo: torneo, categoria: categoria),
       ),
     );
   }
@@ -235,25 +194,15 @@ class _TablasState extends State<Tablas> {
         const SizedBox(height: 8),
 
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 13,
-            vertical: 3,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: ArenaColores.dorado,
-              width: 1.4,
-            ),
+            border: Border.all(color: ArenaColores.dorado, width: 1.4),
           ),
           child: Row(
             children: [
-              Icon(
-                icono,
-                color: ArenaColores.rojo,
-                size: 23,
-              ),
+              Icon(icono, color: ArenaColores.rojo, size: 23),
 
               const SizedBox(width: 12),
 
@@ -265,17 +214,14 @@ class _TablasState extends State<Tablas> {
                     hint: Text(
                       indicacion,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                      ),
+                      style: const TextStyle(fontSize: 14),
                     ),
                     items: opciones.map((opcion) {
                       return DropdownMenuItem<String>(
                         value: opcion,
                         child: Text(
                           opcion.toUpperCase(),
-                          overflow:
-                          TextOverflow.ellipsis,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: ArenaColores.negro,
                             fontWeight: FontWeight.w700,
@@ -301,8 +247,7 @@ class _TablasState extends State<Tablas> {
 
   Widget botonAceptar() {
     final habilitado =
-        torneoSeleccionado != null &&
-            categoriaSeleccionada != null;
+        torneoSeleccionado != null && categoriaSeleccionada != null;
 
     return SizedBox(
       width: double.infinity,
@@ -312,22 +257,15 @@ class _TablasState extends State<Tablas> {
         style: ElevatedButton.styleFrom(
           backgroundColor: ArenaColores.negro,
           foregroundColor: ArenaColores.dorado,
-          disabledBackgroundColor:
-          const Color(0xFF77706B),
+          disabledBackgroundColor: const Color(0xFF77706B),
           disabledForegroundColor: Colors.white54,
           elevation: 5,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(
-              color: ArenaColores.dorado,
-              width: 1.5,
-            ),
+            side: const BorderSide(color: ArenaColores.dorado, width: 1.5),
           ),
         ),
-        icon: const Icon(
-          Icons.check_circle_outline,
-          size: 25,
-        ),
+        icon: const Icon(Icons.check_circle_outline, size: 25),
         label: const Text(
           'ACEPTAR',
           style: TextStyle(
@@ -348,8 +286,7 @@ class _TablasState extends State<Tablas> {
     return ArenaPanel(
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment:
-        CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
             'TORNEO Y CATEGORÍA',
@@ -363,9 +300,7 @@ class _TablasState extends State<Tablas> {
 
           const SizedBox(height: 8),
 
-          const Divider(
-            color: ArenaColores.dorado,
-          ),
+          const Divider(color: ArenaColores.dorado),
 
           const SizedBox(height: 16),
 
@@ -394,10 +329,10 @@ class _TablasState extends State<Tablas> {
             onChanged: torneoSeleccionado == null
                 ? null
                 : (valor) {
-              setState(() {
-                categoriaSeleccionada = valor;
-              });
-            },
+                    setState(() {
+                      categoriaSeleccionada = valor;
+                    });
+                  },
           ),
 
           const SizedBox(height: 28),
@@ -415,9 +350,7 @@ class _TablasState extends State<Tablas> {
   Widget contenido() {
     if (cargando) {
       return const Center(
-        child: CircularProgressIndicator(
-          color: ArenaColores.dorado,
-        ),
+        child: CircularProgressIndicator(color: ArenaColores.dorado),
       );
     }
 
@@ -466,9 +399,7 @@ class _TablasState extends State<Tablas> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(22),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: 650,
-          ),
+          constraints: const BoxConstraints(maxWidth: 650),
           child: Column(
             children: [
               Image.asset(
@@ -490,18 +421,13 @@ class _TablasState extends State<Tablas> {
 
               const Text(
                 'Selecciona el torneo y la categoría '
-                    'que deseas consultar.',
+                'que deseas consultar.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  shadows: [
-                    Shadow(
-                      color: Colors.black,
-                      blurRadius: 5,
-                    ),
-                  ],
+                  shadows: [Shadow(color: Colors.black, blurRadius: 5)],
                 ),
               ),
 
@@ -518,12 +444,8 @@ class _TablasState extends State<Tablas> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ArenaBarraSuperior(
-        titulo: 'TABLAS',
-      ),
-      body: ArenaFondo(
-        child: contenido(),
-      ),
+      appBar: const ArenaBarraSuperior(titulo: 'ESTADISTICAS'),
+      body: ArenaFondo(child: contenido()),
     );
   }
 }
@@ -543,21 +465,20 @@ class TablaGeneral extends StatefulWidget {
   });
 
   @override
-  State<TablaGeneral> createState() =>
-      _TablaGeneralState();
+  State<TablaGeneral> createState() => _TablaGeneralState();
 }
 
-class _TablaGeneralState
-    extends State<TablaGeneral> {
+class _TablaGeneralState extends State<TablaGeneral> {
   List<FilaTabla> filas = [];
 
   bool cargando = true;
   String? error;
 
   int omitidas = 0;
+  int temporada = 1;
+  bool procesandoTemporada = false;
 
-  static const Color dorado =
-  Color(0xFFE8BD62);
+  static const Color dorado = Color(0xFFE8BD62);
 
   @override
   void initState() {
@@ -580,10 +501,15 @@ class _TablaGeneralState
         torneo: widget.torneo,
         categoria: widget.categoria,
       );
+      final actual = await AlmacenTablas.cargarTemporadaActual(
+        torneo: widget.torneo,
+        categoria: widget.categoria,
+      );
       final incidencias = await AlmacenTablas.cargarIncidenciasMigracion();
       if (!mounted) return;
       setState(() {
         filas = resultado;
+        temporada = actual;
         omitidas = incidencias.length;
         cargando = false;
       });
@@ -594,6 +520,433 @@ class _TablaGeneralState
         error = 'No se pudo cargar la tabla: $e';
       });
     }
+  }
+
+  // ==============================================
+  // ADMINISTRACIÓN DE TEMPORADAS
+  // ==============================================
+
+  Future<void> comenzarNuevaTemporada() async {
+    if (!mounted || cargando || procesandoTemporada) return;
+    setState(() => procesandoTemporada = true);
+    final actual = temporada;
+    try {
+      final confirmar = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogo) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.all(20),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 520),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: dorado, width: 1.5),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF5C141B), Color(0xFF181519)],
+              ),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.restart_alt, size: 42, color: dorado),
+                  const SizedBox(height: 12),
+                  const ArenaTextoMetalico(
+                    texto: 'COMENZAR NUEVA TEMPORADA',
+                    tamano: 21,
+                    dorado: true,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '${widget.torneo.toUpperCase()} · ${widget.categoria.toUpperCase()}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Se archivarán las estadísticas anteriores y se reiniciarán '
+                    'los puntos, goles y partidos de esta categoría. Los equipos, '
+                    'jugadores y cédulas del historial se conservarán. '
+                    'Las demás categorías no cambiarán.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      height: 1.45,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'El reinicio no se puede deshacer desde esta pantalla.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFFB5A8),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => Navigator.pop(dialogo, false),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white54),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 15,
+                          ),
+                        ),
+                        child: const Text('CANCELAR'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => Navigator.pop(dialogo, true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: dorado,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 15,
+                          ),
+                        ),
+                        child: const Text(
+                          'CONFIRMAR REINICIO',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (!mounted || confirmar != true) return;
+      await AlmacenTablas.comenzarNuevaTemporada(
+        torneo: widget.torneo,
+        categoria: widget.categoria,
+        temporadaEsperada: actual,
+      );
+      if (!mounted) return;
+      await cargarTabla();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: ArenaColores.negro,
+          content: Text('Nueva temporada iniciada correctamente.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: ArenaColores.negro,
+          content: Text('No se pudo iniciar la temporada: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => procesandoTemporada = false);
+    }
+  }
+
+  // ==============================================
+  // ELIMINAR TABLA O TORNEO
+  // ==============================================
+
+  Future<void> eliminarEstadisticas({required bool todoElTorneo}) async {
+    if (!mounted || cargando || procesandoTemporada) return;
+    setState(() => procesandoTemporada = true);
+    final actual = temporada;
+    final titulo = todoElTorneo ? 'ELIMINAR TORNEO' : 'ELIMINAR TABLA';
+    final textoEsperado = todoElTorneo
+        ? widget.torneo
+        : '${widget.torneo} / ${widget.categoria}';
+    String textoConfirmacion = '';
+    try {
+      final confirmar = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogo) => StatefulBuilder(
+          builder: (context, actualizarDialogo) {
+            final coincide =
+                MotorTablas.normalizar(textoConfirmacion) ==
+                MotorTablas.normalizar(textoEsperado);
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.all(20),
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 560),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: dorado, width: 1.5),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF5C141B), Color(0xFF181519)],
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Icon(Icons.delete_forever, size: 42, color: dorado),
+                      const SizedBox(height: 12),
+                      ArenaTextoMetalico(
+                        texto: titulo,
+                        tamano: 22,
+                        dorado: true,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        widget.torneo.toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        todoElTorneo
+                            ? 'TODAS LAS CATEGORÍAS'
+                            : 'SOLO CATEGORÍA ${widget.categoria.toUpperCase()}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xFFFFB5A8),
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        todoElTorneo
+                            ? 'Se eliminarán las estadísticas actuales y archivadas de todas '
+                                  'las categorías de este torneo. Las tablas volverán a cero. '
+                                  'Se conservarán los equipos, jugadores, categorías y cédulas. '
+                                  'Los demás torneos no cambiarán.'
+                            : 'Se eliminarán las estadísticas actuales y archivadas únicamente '
+                                  'de esta categoría de este torneo. Su tabla volverá a cero. '
+                                  'Se conservarán los equipos, jugadores, categorías y cédulas. '
+                                  'Las demás tablas no cambiarán.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          height: 1.45,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Esta acción no se puede deshacer desde la aplicación.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFFFFB5A8),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Escribe ${textoEsperado.toUpperCase()} para confirmar:',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        onChanged: (valor) => actualizarDialogo(() {
+                          textoConfirmacion = valor;
+                        }),
+                        textCapitalization: TextCapitalization.characters,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          hintText: textoEsperado.toUpperCase(),
+                          hintStyle: const TextStyle(color: Colors.white54),
+                          filled: true,
+                          fillColor: const Color(0xFF181519),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Colors.white54),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: dorado,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 12,
+                        runSpacing: 10,
+                        children: [
+                          OutlinedButton(
+                            onPressed: () => Navigator.pop(dialogo, false),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white54),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 15,
+                              ),
+                            ),
+                            child: const Text('CANCELAR'),
+                          ),
+                          ElevatedButton(
+                            onPressed: coincide
+                                ? () => Navigator.pop(dialogo, true)
+                                : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF9B2026),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 15,
+                              ),
+                            ),
+                            child: const Text(
+                              'ELIMINAR DEFINITIVAMENTE',
+                              style: TextStyle(fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      if (!mounted || confirmar != true) return;
+      if (todoElTorneo) {
+        await AlmacenTablas.eliminarTorneo(torneo: widget.torneo);
+      } else {
+        await AlmacenTablas.eliminarTabla(
+          torneo: widget.torneo,
+          categoria: widget.categoria,
+          temporadaEsperada: actual,
+        );
+      }
+      if (!mounted) return;
+      await cargarTabla();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: ArenaColores.negro,
+          content: Text(
+            todoElTorneo
+                ? 'Estadísticas del torneo eliminadas correctamente.'
+                : 'Estadísticas de la tabla eliminadas correctamente.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: ArenaColores.negro,
+          content: Text('No se pudieron eliminar las estadísticas: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => procesandoTemporada = false);
+    }
+  }
+
+  Widget botonEliminarEstadisticas({required bool todoElTorneo}) {
+    return SizedBox(
+      height: 52,
+      child: ElevatedButton.icon(
+        onPressed: cargando || procesandoTemporada
+            ? null
+            : () => eliminarEstadisticas(todoElTorneo: todoElTorneo),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: todoElTorneo
+              ? const Color(0xFF59191C)
+              : const Color(0xFF40201D),
+          foregroundColor: dorado,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: dorado, width: 1.5),
+          ),
+        ),
+        icon: Icon(todoElTorneo ? Icons.delete_forever : Icons.delete_outline),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            todoElTorneo ? 'ELIMINAR TORNEO' : 'ELIMINAR TABLA',
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget botonNuevaTemporada() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ArenaTextoMetalico(
+          texto: 'ADMINISTRACIÓN DE TEMPORADA',
+          tamano: 16,
+          dorado: true,
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 52,
+          child: ElevatedButton.icon(
+            onPressed: cargando || procesandoTemporada
+                ? null
+                : comenzarNuevaTemporada,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF35241B),
+              foregroundColor: dorado,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: dorado, width: 1.5),
+              ),
+            ),
+            icon: const Icon(Icons.restart_alt),
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                procesandoTemporada
+                    ? 'PROCESANDO...'
+                    : 'COMENZAR NUEVA TEMPORADA',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   // ==============================================
@@ -759,12 +1112,12 @@ class _TablaGeneralState
   // ==============================================
 
   Widget celda(
-      String texto, {
-        int flex = 8,
-        Color color = Colors.white,
-        bool negrita = false,
-        bool izquierda = false,
-      }) {
+    String texto, {
+    int flex = 8,
+    Color color = Colors.white,
+    bool negrita = false,
+    bool izquierda = false,
+  }) {
     return Expanded(
       flex: flex,
       child: Container(
@@ -792,9 +1145,29 @@ class _TablaGeneralState
       child: Row(
         children: [
           celda('POS', color: dorado, negrita: true),
-          celda('EQUIPO', flex: 31, color: dorado, negrita: true, izquierda: true),
-          for (final titulo in ['PJ', 'PG', 'PE', 'PP', 'GF', 'GC', 'DG', 'PTS'])
-            celda(titulo, flex: titulo == 'PTS' ? 10 : 8, color: dorado, negrita: true),
+          celda(
+            'EQUIPO',
+            flex: 31,
+            color: dorado,
+            negrita: true,
+            izquierda: true,
+          ),
+          for (final titulo in [
+            'PJ',
+            'PG',
+            'PE',
+            'PP',
+            'GF',
+            'GC',
+            'DG',
+            'PTS',
+          ])
+            celda(
+              titulo,
+              flex: titulo == 'PTS' ? 10 : 8,
+              color: dorado,
+              negrita: true,
+            ),
         ],
       ),
     );
@@ -814,9 +1187,13 @@ class _TablaGeneralState
         color: clasificado ? null : fondo,
         gradient: clasificado
             ? const LinearGradient(
-          colors: [Color(0xFF393022), Color(0xFF252226), Color(0xFF18191D)],
-          stops: [0, 0.3, 1],
-        )
+                colors: [
+                  Color(0xFF393022),
+                  Color(0xFF252226),
+                  Color(0xFF18191D),
+                ],
+                stops: [0, 0.3, 1],
+              )
             : null,
         border: Border(
           bottom: BorderSide(color: dorado.withValues(alpha: 0.20)),
@@ -837,10 +1214,14 @@ class _TablaGeneralState
                       borderRadius: BorderRadius.circular(7),
                       gradient: clasificado
                           ? const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFFFFF2C0), Color(0xFFE1B85C), Color(0xFFA97B2E)],
-                      )
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0xFFFFF2C0),
+                                Color(0xFFE1B85C),
+                                Color(0xFFA97B2E),
+                              ],
+                            )
                           : null,
                       color: clasificado ? null : const Color(0xFF36383E),
                     ),
@@ -874,7 +1255,10 @@ class _TablaGeneralState
                 child: Center(
                   child: Container(
                     constraints: const BoxConstraints(minWidth: 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFF171519),
                       border: Border.all(
@@ -886,7 +1270,9 @@ class _TablaGeneralState
                       '${fila.puntos}',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: clasificado ? const Color(0xFFF4CE7A) : Colors.white,
+                        color: clasificado
+                            ? const Color(0xFFF4CE7A)
+                            : Colors.white,
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
                       ),
@@ -901,10 +1287,7 @@ class _TablaGeneralState
               left: 0,
               top: 0,
               bottom: 0,
-              child: SizedBox(
-                width: 4,
-                child: ColoredBox(color: dorado),
-              ),
+              child: SizedBox(width: 4, child: ColoredBox(color: dorado)),
             ),
         ],
       ),
@@ -937,7 +1320,10 @@ class _TablaGeneralState
                   Text(
                     'No hay equipos registrados en esta categoría.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ],
               ),
@@ -976,26 +1362,20 @@ class _TablaGeneralState
       decoration: BoxDecoration(
         color: const Color(0xF218191D),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: dorado.withValues(alpha: 0.5),
-        ),
+        border: Border.all(color: dorado.withValues(alpha: 0.5)),
       ),
       child: const Column(
         children: [
           Row(
             children: [
-              Icon(
-                Icons.emoji_events,
-                color: dorado,
-                size: 24,
-              ),
+              Icon(Icons.emoji_events, color: dorado, size: 24),
 
               SizedBox(width: 10),
 
               Expanded(
                 child: Text(
                   'ZONA DE CLASIFICACIÓN: '
-                      'PRIMEROS 4 LUGARES',
+                  'PRIMEROS 4 LUGARES',
                   style: TextStyle(
                     color: dorado,
                     fontWeight: FontWeight.w900,
@@ -1010,15 +1390,11 @@ class _TablaGeneralState
 
           Text(
             'PJ: Jugados · PG: Ganados · '
-                'PE: Empatados · PP: Perdidos\n'
-                'GF: Goles a favor · GC: Goles en contra\n'
-                'DG: Diferencia de goles · PTS: Puntos',
+            'PE: Empatados · PP: Perdidos\n'
+            'GF: Goles a favor · GC: Goles en contra\n'
+            'DG: Diferencia de goles · PTS: Puntos',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 11,
-              height: 1.6,
-            ),
+            style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.6),
           ),
         ],
       ),
@@ -1032,8 +1408,7 @@ class _TablaGeneralState
   Widget sistemaPuntos() {
     return ArenaPanel(
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
             'SISTEMA DE PUNTUACIÓN',
@@ -1047,9 +1422,7 @@ class _TablaGeneralState
 
           const SizedBox(height: 8),
 
-          const Divider(
-            color: ArenaColores.dorado,
-          ),
+          const Divider(color: ArenaColores.dorado),
 
           regla('Victoria en tiempo regular', '3'),
           regla('Victoria por shootouts', '2'),
@@ -1062,9 +1435,7 @@ class _TablaGeneralState
 
   Widget regla(String texto, String puntos) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: 6,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Expanded(
@@ -1097,11 +1468,7 @@ class _TablaGeneralState
 
   Widget contenido() {
     if (cargando) {
-      return const Center(
-        child: CircularProgressIndicator(
-          color: dorado,
-        ),
-      );
+      return const Center(child: CircularProgressIndicator(color: dorado));
     }
 
     if (error != null) {
@@ -1112,10 +1479,7 @@ class _TablaGeneralState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  error!,
-                  textAlign: TextAlign.center,
-                ),
+                Text(error!, textAlign: TextAlign.center),
 
                 const SizedBox(height: 15),
 
@@ -1135,12 +1499,9 @@ class _TablaGeneralState
       padding: const EdgeInsets.all(16),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: 1000,
-          ),
+          constraints: const BoxConstraints(maxWidth: 1000),
           child: Column(
-            crossAxisAlignment:
-            CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               encabezado(),
 
@@ -1166,8 +1527,8 @@ class _TablaGeneralState
                 ArenaPanel(
                   child: Text(
                     '$omitidas incidencia(s) en la migración histórica '
-                        '(todos los torneos). Los registros inválidos o '
-                        'duplicados no suman puntos.',
+                    '(todos los torneos). Los registros inválidos o '
+                    'duplicados no suman puntos.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: ArenaColores.rojo,
@@ -1188,19 +1549,62 @@ class _TablaGeneralState
               const SizedBox(height: 20),
 
               SizedBox(
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: procesandoTemporada
+                      ? null
+                      : () {
+                          Navigator.push<void>(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (context) => ExportarTablaPng(
+                                torneo: widget.torneo,
+                                categoria: widget.categoria,
+                                filas: List<FilaTabla>.unmodifiable(filas),
+                              ),
+                            ),
+                          );
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF211416),
+                    foregroundColor: dorado,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: dorado, width: 1.5),
+                    ),
+                  ),
+                  icon: const Icon(Icons.image_outlined),
+                  label: const Text(
+                    'EXPORTAR TABLA PNG',
+                    style: TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              botonNuevaTemporada(),
+
+              const SizedBox(height: 12),
+
+              botonEliminarEstadisticas(todoElTorneo: false),
+
+              const SizedBox(height: 12),
+
+              botonEliminarEstadisticas(todoElTorneo: true),
+
+              const SizedBox(height: 20),
+
+              SizedBox(
                 height: 48,
                 child: ElevatedButton.icon(
-                  onPressed: cargarTabla,
+                  onPressed: procesandoTemporada ? null : cargarTabla,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: ArenaColores.negro,
                     foregroundColor: dorado,
                     shape: RoundedRectangleBorder(
-                      borderRadius:
-                      BorderRadius.circular(12),
-                      side: const BorderSide(
-                        color: dorado,
-                        width: 1.5,
-                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: dorado, width: 1.5),
                     ),
                   ),
                   icon: const Icon(Icons.refresh),
@@ -1219,27 +1623,23 @@ class _TablaGeneralState
               SizedBox(
                 height: 48,
                 child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                  },
+                  onPressed: procesandoTemporada
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                        },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: dorado,
-                    backgroundColor:
-                    const Color(0xFF211416),
-                    side: const BorderSide(
-                      color: dorado,
-                    ),
+                    backgroundColor: const Color(0xFF211416),
+                    side: const BorderSide(color: dorado),
                     shape: RoundedRectangleBorder(
-                      borderRadius:
-                      BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   icon: const Icon(Icons.swap_horiz),
                   label: const Text(
                     'CAMBIAR TORNEO O CATEGORÍA',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w900),
                   ),
                 ),
               ),
@@ -1255,12 +1655,8 @@ class _TablaGeneralState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ArenaBarraSuperior(
-        titulo: 'CLASIFICACIÓN GENERAL',
-      ),
-      body: ArenaFondo(
-        child: contenido(),
-      ),
+      appBar: const ArenaBarraSuperior(titulo: 'CLASIFICACIÓN GENERAL'),
+      body: ArenaFondo(child: contenido()),
     );
   }
 }

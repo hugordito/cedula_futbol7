@@ -172,7 +172,7 @@ class PantallaPrincipal extends StatelessWidget {
           const HistorialCedulas(),
         ),
       );
-    } else if (opcion == 'TABLAS') {
+    } else if (opcion == 'ESTADISTICAS') {
       await Navigator.push<void>(
         context,
         MaterialPageRoute<void>(
@@ -565,7 +565,7 @@ class PantallaPrincipal extends StatelessWidget {
 
                             crearBoton(
                               context,
-                              'TABLAS',
+                              'ESTADISTICAS',
                               Icons.emoji_events,
                               const Color(0xFFFFD36B),
                               ancho,

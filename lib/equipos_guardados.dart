@@ -1,10 +1,10 @@
-
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arena_estilo.dart';
+import 'almacen_tablas.dart';
 
 // ==========================================
 // EQUIPOS GUARDADOS - ARENA MOUSTACHE
@@ -66,9 +66,6 @@ class _EquiposGuardadosState
       final textoCategorias =
       await prefs.getString(claveCategorias);
 
-      final textoEquipos =
-      await prefs.getString('equipos');
-
       final categoriasCargadas =
       (jsonDecode(textoCategorias ?? '[]') as List)
           .map(
@@ -78,14 +75,7 @@ class _EquiposGuardadosState
       )
           .toList();
 
-      final equiposCargados =
-      (jsonDecode(textoEquipos ?? '[]') as List)
-          .map(
-            (item) => Map<String, dynamic>.from(
-          item as Map,
-        ),
-      )
-          .toList();
+      final equiposCargados = await AlmacenTablas.cargarEquipos();
 
       if (!mounted) return;
 
