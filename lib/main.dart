@@ -1,4 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import 'inicio_sesion.dart';
+
+import 'firebase_options.dart';
 
 import 'agregar_equipo.dart';
 import 'agregar_categoria.dart';
@@ -12,7 +18,12 @@ import 'tablas.dart';
 // APLICACIÓN PRINCIPAL
 // ==========================================
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  debugPrint('Firebase inicializado: ${Firebase.app().options.projectId}');
   runApp(const CedulaFutbolApp());
 }
 
@@ -25,12 +36,10 @@ class CedulaFutbolApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Cédula Fútbol 7',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.green,
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
         useMaterial3: true,
       ),
-      home: const PantallaPrincipal(),
+      home: const ControlSesion(pantallaPrincipal: PantallaPrincipal()),
     );
   }
 }
@@ -42,36 +51,34 @@ class CedulaFutbolApp extends StatelessWidget {
 class PantallaPrincipal extends StatelessWidget {
   const PantallaPrincipal({super.key});
 
-  static const String fondoInicio =
-      'assets/ui/fondo_inicio.png';
+  static const String fondoInicio = 'assets/ui/fondo_inicio.png';
 
-  static const String logoEmpresa =
-      'assets/ui/logo_arena_moustache.png';
+  static const String logoEmpresa = 'assets/ui/logo_arena_moustache.png';
 
   // ==========================================
   // TEXTO METÁLICO
   // ==========================================
 
   Widget textoMetalico(
-      String texto, {
-        double fontSize = 20,
-        bool dorado = false,
-        TextAlign textAlign = TextAlign.center,
-        int maxLines = 2,
-      }) {
+    String texto, {
+    double fontSize = 20,
+    bool dorado = false,
+    TextAlign textAlign = TextAlign.center,
+    int maxLines = 2,
+  }) {
     final colores = dorado
         ? const [
-      Color(0xFFFFF4C7),
-      Color(0xFFFFCC55),
-      Color(0xFFFFF1A0),
-      Color(0xFFB87513),
-    ]
+            Color(0xFFFFF4C7),
+            Color(0xFFFFCC55),
+            Color(0xFFFFF1A0),
+            Color(0xFFB87513),
+          ]
         : const [
-      Color(0xFFFFFFFF),
-      Color(0xFFC9D0D8),
-      Color(0xFFF6F8FA),
-      Color(0xFFA9B2BC),
-    ];
+            Color(0xFFFFFFFF),
+            Color(0xFFC9D0D8),
+            Color(0xFFF6F8FA),
+            Color(0xFFA9B2BC),
+          ];
 
     return ShaderMask(
       blendMode: BlendMode.srcIn,
@@ -94,11 +101,7 @@ class PantallaPrincipal extends StatelessWidget {
           letterSpacing: 1.1,
           height: 1.15,
           shadows: const [
-            Shadow(
-              color: Colors.black54,
-              blurRadius: 3,
-              offset: Offset(1, 2),
-            ),
+            Shadow(color: Colors.black54, blurRadius: 3, offset: Offset(1, 2)),
           ],
         ),
       ),
@@ -109,75 +112,49 @@ class PantallaPrincipal extends StatelessWidget {
   // NAVEGACIÓN PRINCIPAL
   // ==========================================
 
-  Future<void> abrirPantalla(
-      BuildContext context,
-      String opcion,
-      ) async {
+  Future<void> abrirPantalla(BuildContext context, String opcion) async {
     if (opcion == 'AGREGAR EQUIPO') {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute<void>(
-          builder: (context) =>
-          const AgregarEquipo(),
-        ),
+        MaterialPageRoute<void>(builder: (context) => const AgregarEquipo()),
       );
     } else if (opcion == 'AGREGAR CATEGORÍA') {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute<void>(
-          builder: (context) =>
-          const AgregarCategoria(),
-        ),
+        MaterialPageRoute<void>(builder: (context) => const AgregarCategoria()),
       );
     } else if (opcion == 'EDITAR EQUIPO') {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute<void>(
-          builder: (context) =>
-          const EditarEquipo(),
-        ),
+        MaterialPageRoute<void>(builder: (context) => const EditarEquipo()),
       );
     } else if (opcion == 'EQUIPOS GUARDADOS') {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute<void>(
-          builder: (context) =>
-          const EquiposGuardados(),
-        ),
+        MaterialPageRoute<void>(builder: (context) => const EquiposGuardados()),
       );
     } else if (opcion == 'CREAR NUEVA CÉDULA') {
-      final guardado =
-      await Navigator.push<bool>(
+      final guardado = await Navigator.push<bool>(
         context,
-        MaterialPageRoute<bool>(
-          builder: (context) =>
-          const NuevaCedula(),
-        ),
+        MaterialPageRoute<bool>(builder: (context) => const NuevaCedula()),
       );
 
       if (guardado == true && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-              'Cédula definitiva guardada correctamente',
-            ),
+            content: Text('Cédula definitiva guardada correctamente'),
           ),
         );
       }
     } else if (opcion == 'HISTORIAL') {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute<void>(
-          builder: (context) =>
-          const HistorialCedulas(),
-        ),
+        MaterialPageRoute<void>(builder: (context) => const HistorialCedulas()),
       );
     } else if (opcion == 'ESTADISTICAS') {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute<void>(
-          builder: (context) => const Tablas(),
-        ),
+        MaterialPageRoute<void>(builder: (context) => const Tablas()),
       );
     }
   }
@@ -187,13 +164,13 @@ class PantallaPrincipal extends StatelessWidget {
   // ==========================================
 
   Widget crearBoton(
-      BuildContext context,
-      String texto,
-      IconData icono,
-      Color acento,
-      double ancho, {
-        bool dorado = false,
-      }) {
+    BuildContext context,
+    String texto,
+    IconData icono,
+    Color acento,
+    double ancho, {
+    bool dorado = false,
+  }) {
     return SizedBox(
       width: ancho,
       height: 105,
@@ -206,10 +183,7 @@ class PantallaPrincipal extends StatelessWidget {
         child: Ink(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: acento,
-              width: 1.5,
-            ),
+            border: Border.all(color: acento, width: 1.5),
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -223,14 +197,9 @@ class PantallaPrincipal extends StatelessWidget {
             ),
           ),
           child: InkWell(
-            onTap: () => abrirPantalla(
-              context,
-              texto,
-            ),
-            splashColor:
-            acento.withValues(alpha: 0.20),
-            highlightColor:
-            acento.withValues(alpha: 0.10),
+            onTap: () => abrirPantalla(context, texto),
+            splashColor: acento.withValues(alpha: 0.20),
+            highlightColor: acento.withValues(alpha: 0.10),
             child: Stack(
               children: [
                 Positioned(
@@ -240,8 +209,7 @@ class PantallaPrincipal extends StatelessWidget {
                   child: Container(
                     height: 2,
                     decoration: BoxDecoration(
-                      borderRadius:
-                      BorderRadius.circular(3),
+                      borderRadius: BorderRadius.circular(3),
                       gradient: LinearGradient(
                         colors: [
                           acento.withValues(alpha: 0),
@@ -257,8 +225,7 @@ class PantallaPrincipal extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(10),
                     child: Column(
-                      mainAxisAlignment:
-                      MainAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
                           icono,
@@ -275,11 +242,7 @@ class PantallaPrincipal extends StatelessWidget {
 
                         const SizedBox(height: 10),
 
-                        textoMetalico(
-                          texto,
-                          fontSize: 14,
-                          dorado: dorado,
-                        ),
+                        textoMetalico(texto, fontSize: 14, dorado: dorado),
                       ],
                     ),
                   ),
@@ -296,11 +259,8 @@ class PantallaPrincipal extends StatelessWidget {
   // BARRA SUPERIOR
   // ==========================================
 
-  Widget crearBarraSuperior(
-      BuildContext context,
-      ) {
-    final anchoPantalla =
-        MediaQuery.sizeOf(context).width;
+  Widget crearBarraSuperior(BuildContext context) {
+    final anchoPantalla = MediaQuery.sizeOf(context).width;
 
     final esCompacto = anchoPantalla < 600;
 
@@ -349,9 +309,7 @@ class PantallaPrincipal extends StatelessWidget {
   Widget crearLogoEmpresa() {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: 430,
-        ),
+        constraints: const BoxConstraints(maxWidth: 430),
         child: SizedBox(
           width: double.infinity,
           height: 180,
@@ -359,13 +317,8 @@ class PantallaPrincipal extends StatelessWidget {
             logoEmpresa,
             fit: BoxFit.contain,
             filterQuality: FilterQuality.high,
-            semanticLabel:
-            'Logotipo de Arena Moustache',
-            errorBuilder: (
-                context,
-                error,
-                stackTrace,
-                ) {
+            semanticLabel: 'Logotipo de Arena Moustache',
+            errorBuilder: (context, error, stackTrace) {
               return const Center(
                 child: Text(
                   'ARENA MOUSTACHE',
@@ -398,12 +351,48 @@ class PantallaPrincipal extends StatelessWidget {
         foregroundColor: Colors.white,
         titleSpacing: 18,
         title: crearBarraSuperior(context),
+        actions: [
+          IconButton(
+            tooltip: 'Cerrar sesión',
+            icon: const Icon(Icons.logout, color: Color(0xFFFFD36B)),
+            onPressed: () async {
+              final confirmar = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Cerrar sesión'),
+                  content: const Text('¿Deseas cerrar tu sesión?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('CANCELAR'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('CERRAR SESIÓN'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmar != true || !context.mounted) return;
+              try {
+                await FirebaseAuth.instance.signOut();
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'No se pudo cerrar sesión. Inténtalo de nuevo.',
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(3),
-          child: Container(
-            height: 3,
-            color: const Color(0xFFD21A12),
-          ),
+          child: Container(height: 3, color: const Color(0xFFD21A12)),
         ),
       ),
 
@@ -419,18 +408,13 @@ class PantallaPrincipal extends StatelessWidget {
         ),
         child: LayoutBuilder(
           builder: (context, pantalla) {
-            final esTablet =
-                pantalla.maxWidth >= 600;
+            final esTablet = pantalla.maxWidth >= 600;
 
             return Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 1100,
-                ),
+                constraints: const BoxConstraints(maxWidth: 1100),
                 child: ListView(
-                  padding: EdgeInsets.all(
-                    esTablet ? 28 : 18,
-                  ),
+                  padding: EdgeInsets.all(esTablet ? 28 : 18),
                   children: [
                     const SizedBox(height: 4),
 
@@ -447,22 +431,18 @@ class PantallaPrincipal extends StatelessWidget {
 
                     Center(
                       child: Container(
-                        padding:
-                        const EdgeInsets.symmetric(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(
-                            alpha: 0.65,
-                          ),
-                          borderRadius:
-                          BorderRadius.circular(12),
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Text(
                           'Administra equipos, registra '
-                              'partidos y prepara tus '
-                              'cédulas digitales.',
+                          'partidos y prepara tus '
+                          'cédulas digitales.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Colors.white,
@@ -479,11 +459,9 @@ class PantallaPrincipal extends StatelessWidget {
                     // ==================================
                     // MENÚ PRINCIPAL
                     // ==================================
-
                     LayoutBuilder(
                       builder: (context, espacio) {
-                        final ancho =
-                            espacio.maxWidth;
+                        final ancho = espacio.maxWidth;
 
                         int columnas;
 
@@ -498,10 +476,7 @@ class PantallaPrincipal extends StatelessWidget {
                         const separacion = 14.0;
 
                         final anchoBoton =
-                            (ancho -
-                                (columnas - 1) *
-                                    separacion) /
-                                columnas;
+                            (ancho - (columnas - 1) * separacion) / columnas;
 
                         return Wrap(
                           spacing: separacion,
@@ -537,7 +512,6 @@ class PantallaPrincipal extends StatelessWidget {
                             // ANTES: CARGAR EQUIPO
                             // AHORA: EQUIPOS GUARDADOS
                             // ==================================
-
                             crearBoton(
                               context,
                               'EQUIPOS GUARDADOS',
@@ -582,15 +556,12 @@ class PantallaPrincipal extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(
-                            alpha: 0.55,
-                          ),
-                          borderRadius:
-                          BorderRadius.circular(8),
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Text(
                           'Cédula Fútbol 7 · '
-                              'Versión de desarrollo',
+                          'Versión de desarrollo',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Colors.white70,

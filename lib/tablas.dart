@@ -474,7 +474,6 @@ class _TablaGeneralState extends State<TablaGeneral> {
   bool cargando = true;
   String? error;
 
-  int omitidas = 0;
   int temporada = 1;
   bool procesandoTemporada = false;
 
@@ -505,12 +504,10 @@ class _TablaGeneralState extends State<TablaGeneral> {
         torneo: widget.torneo,
         categoria: widget.categoria,
       );
-      final incidencias = await AlmacenTablas.cargarIncidenciasMigracion();
       if (!mounted) return;
       setState(() {
         filas = resultado;
         temporada = actual;
-        omitidas = incidencias.length;
         cargando = false;
       });
     } catch (e) {
@@ -1520,23 +1517,6 @@ class _TablaGeneralState extends State<TablaGeneral> {
                   fontSize: 11,
                 ),
               ),
-
-              if (omitidas > 0) ...[
-                const SizedBox(height: 12),
-
-                ArenaPanel(
-                  child: Text(
-                    '$omitidas incidencia(s) en la migración histórica '
-                    '(todos los torneos). Los registros inválidos o '
-                    'duplicados no suman puntos.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: ArenaColores.rojo,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
 
               const SizedBox(height: 14),
 
