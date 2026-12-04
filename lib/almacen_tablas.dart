@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motor_tablas.dart';
+import 'permisos_arena.dart';
 
 // ==============================================
 // ALMACENAMIENTO DE ESTADÍSTICAS
@@ -10,32 +11,24 @@ import 'motor_tablas.dart';
 // ==============================================
 
 class AlmacenTablas {
-  static const String claveRegistro =
-      'arena_registro_v1';
+  static const String claveRegistro = 'arena_registro_v1';
 
-  static const String claveHistorialAnterior =
-      'cedulas_borrador';
+  static const String claveHistorialAnterior = 'cedulas_borrador';
 
   static const String claveEquipos = 'equipos';
 
-  static final SharedPreferencesAsync _prefs =
-  SharedPreferencesAsync();
+  static final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
 
   // Evita que dos operaciones locales de escritura
   // se ejecuten simultáneamente.
 
-  static Future<void> _cola =
-  Future<void>.value();
+  static Future<void> _cola = Future<void>.value();
 
-  static Future<T> _ejecutar<T>(
-      Future<T> Function() operacion,
-      ) {
-    final tarea = _cola.then<T>(
-          (_) => operacion(),
-    );
+  static Future<T> _ejecutar<T>(Future<T> Function() operacion) {
+    final tarea = _cola.then<T>((_) => operacion());
 
     _cola = tarea.then<void>(
-          (_) {},
+      (_) {},
       onError: (Object error, StackTrace stack) {},
     );
 
@@ -46,35 +39,22 @@ class AlmacenTablas {
   // CONVERTIR LISTAS JSON
   // ==============================================
 
-  static List<Map<String, dynamic>> _convertirLista(
-      dynamic valor,
-      ) {
+  static List<Map<String, dynamic>> _convertirLista(dynamic valor) {
     if (valor is! List) {
       throw const FormatException(
         'El almacenamiento no contiene una lista válida.',
       );
     }
 
-    return valor
-        .map(
-          (item) => Map<String, dynamic>.from(
-        item as Map,
-      ),
-    )
-        .toList();
+    return valor.map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
   // ==============================================
   // GUARDAR REGISTRO LOCAL
   // ==============================================
 
-  static Future<void> _guardar(
-      _RegistroArena registro,
-      ) async {
-    await _prefs.setString(
-      claveRegistro,
-      jsonEncode(registro.toJson()),
-    );
+  static Future<void> _guardar(_RegistroArena registro) async {
+    await _prefs.setString(claveRegistro, jsonEncode(registro.toJson()));
   }
 
   // ==============================================
@@ -82,22 +62,19 @@ class AlmacenTablas {
   // ==============================================
 
   static Future<_RegistroArena> _cargar() async {
-    final texto = await _prefs.getString(
-      claveRegistro,
-    );
+    final texto = await _prefs.getString(claveRegistro);
 
     // Si el nuevo almacenamiento ya existe,
     // no volver a importar el historial anterior.
 
     if (texto != null) {
       final registro = _RegistroArena.fromJson(
-        Map<String, dynamic>.from(
-          jsonDecode(texto) as Map,
-        ),
+        Map<String, dynamic>.from(jsonDecode(texto) as Map),
       );
       // Completar una modificación de equipo interrumpida.
       await _finalizarCambioEquipo(registro);
       await _finalizarAltasJugadores(registro);
+      await _finalizarEliminacionCatalogo(registro);
       return registro;
     }
 
@@ -110,11 +87,8 @@ class AlmacenTablas {
   // MIGRACIÓN DE CÉDULAS ANTERIORES
   // ==============================================
 
-  static Future<_RegistroArena>
-  _migrarHistorialAnterior() async {
-    final textoAnterior = await _prefs.getString(
-      claveHistorialAnterior,
-    );
+  static Future<_RegistroArena> _migrarHistorialAnterior() async {
+    final textoAnterior = await _prefs.getString(claveHistorialAnterior);
 
     final historialAnterior = _convertirLista(
       jsonDecode(textoAnterior ?? '[]'),
@@ -131,14 +105,10 @@ class AlmacenTablas {
     // que se encuentren en el historial original.
 
     for (final cedula in historialAnterior) {
-      final id = MotorTablas.texto(
-        cedula['id'],
-      );
+      final id = MotorTablas.texto(cedula['id']);
 
       if (id.isEmpty) {
-        registro.incidenciasMigracion.add(
-          'Cédula antigua sin identificador.',
-        );
+        registro.incidenciasMigracion.add('Cédula antigua sin identificador.');
 
         continue;
       }
@@ -146,18 +116,13 @@ class AlmacenTablas {
       // Evitar importar dos veces la misma cédula.
 
       if (!registro.idsProcesados.add(id)) {
-        registro.incidenciasMigracion.add(
-          'Cédula duplicada: $id',
-        );
+        registro.incidenciasMigracion.add('Cédula duplicada: $id');
 
         continue;
       }
 
       try {
-        final partido = PartidoTabla.desdeCedula(
-          cedula,
-          historica: true,
-        );
+        final partido = PartidoTabla.desdeCedula(cedula, historica: true);
 
         registro.partidos.add(partido);
       } catch (e) {
@@ -165,9 +130,7 @@ class AlmacenTablas {
         // resultado válido, permanecerá en
         // el historial pero no sumará puntos.
 
-        registro.incidenciasMigracion.add(
-          'Cédula $id: $e',
-        );
+        registro.incidenciasMigracion.add('Cédula $id: $e');
       }
     }
 
@@ -183,14 +146,11 @@ class AlmacenTablas {
   // CONSULTAR INCIDENCIAS DE MIGRACIÓN
   // ==============================================
 
-  static Future<List<String>>
-  cargarIncidenciasMigracion() {
+  static Future<List<String>> cargarIncidenciasMigracion() {
     return _ejecutar(() async {
       final registro = await _cargar();
 
-      return List<String>.from(
-        registro.incidenciasMigracion,
-      );
+      return List<String>.from(registro.incidenciasMigracion);
     });
   }
 
@@ -199,9 +159,9 @@ class AlmacenTablas {
   // ==============================================
 
   static Future<bool> registrarDefinitiva(
-      Map<String, dynamic> cedula, {
-        Map<String, List<Map<String, dynamic>>>? jugadoresNuevos,
-      }) {
+    Map<String, dynamic> cedula, {
+    Map<String, List<Map<String, dynamic>>>? jugadoresNuevos,
+  }) {
     return _ejecutar(() async {
       // Crear una copia independiente de los datos.
 
@@ -212,8 +172,7 @@ class AlmacenTablas {
       // No se aceptan borradores ni resultados
       // empatados sin definición por shootouts.
 
-      final partido =
-      PartidoTabla.desdeCedula(copia);
+      final partido = PartidoTabla.desdeCedula(copia);
 
       final registro = await _cargar();
 
@@ -221,10 +180,38 @@ class AlmacenTablas {
       // una vez, aunque se intente guardar
       // nuevamente.
 
-      if (registro.idsProcesados.contains(
-        partido.id,
-      )) {
+      if (registro.idsProcesados.contains(partido.id)) {
         return false;
+      }
+
+      await PermisosArena.verificar();
+      final catalogo = _convertirLista(
+        jsonDecode(await _prefs.getString('torneos_categorias') ?? '[]'),
+      );
+      if (!catalogo.any(
+        (e) => _partidoDeClasificacion(
+          partido,
+          MotorTablas.texto(e['torneo']),
+          MotorTablas.texto(e['categoria']),
+        ),
+      )) {
+        throw const FormatException('La categoría ya no está registrada.');
+      }
+      final equiposActuales = await _leerEquipos();
+      for (final id in [partido.localId, partido.visitanteId]) {
+        if (!equiposActuales.any(
+          (e) =>
+              MotorTablas.texto(e['id']) == id &&
+              _partidoDeClasificacion(
+                partido,
+                MotorTablas.texto(e['torneo']),
+                MotorTablas.texto(e['categoria']),
+              ),
+        )) {
+          throw const FormatException(
+            'Un equipo ya no pertenece a esta clasificación.',
+          );
+        }
       }
 
       // Validar todas las altas antes de guardar el resultado.
@@ -259,25 +246,18 @@ class AlmacenTablas {
   // CONSULTAR CÉDULAS DEL HISTORIAL
   // ==============================================
 
-  static Future<List<Map<String, dynamic>>>
-  cargarHistorial() {
+  static Future<List<Map<String, dynamic>>> cargarHistorial() {
     return _ejecutar(() async {
       final registro = await _cargar();
 
       final historial = registro.historial
-          .map(
-            (item) => Map<String, dynamic>.from(
-          item,
-        ),
-      )
+          .map((item) => Map<String, dynamic>.from(item))
           .toList();
 
       historial.sort(
-            (a, b) => MotorTablas.texto(
-          b['creadaEn'],
-        ).compareTo(
-          MotorTablas.texto(a['creadaEn']),
-        ),
+        (a, b) =>
+            MotorTablas.texto(b['creadaEn'])
+                .compareTo(MotorTablas.texto(a['creadaEn'])),
       );
 
       return historial;
@@ -289,16 +269,13 @@ class AlmacenTablas {
   // SIN ALTERAR LAS ESTADÍSTICAS
   // ==============================================
 
-  static Future<void> eliminarCedula(
-      String cedulaId,
-      ) {
+  static Future<void> eliminarCedula(String cedulaId) {
     return _ejecutar(() async {
+      await PermisosArena.exigirAdministrador();
       final registro = await _cargar();
 
       registro.historial.removeWhere(
-            (cedula) =>
-        MotorTablas.texto(cedula['id']) ==
-            cedulaId,
+        (cedula) => MotorTablas.texto(cedula['id']) == cedulaId,
       );
 
       // IMPORTANTE:
@@ -319,14 +296,11 @@ class AlmacenTablas {
   // CONSULTAR RESULTADOS ESTADÍSTICOS
   // ==============================================
 
-  static Future<List<PartidoTabla>>
-  cargarPartidos() {
+  static Future<List<PartidoTabla>> cargarPartidos() {
     return _ejecutar(() async {
       final registro = await _cargar();
 
-      return List<PartidoTabla>.from(
-        registro.partidos,
-      );
+      return List<PartidoTabla>.from(registro.partidos);
     });
   }
 
@@ -334,17 +308,12 @@ class AlmacenTablas {
   // CONSULTAR EQUIPOS REGISTRADOS
   // ==============================================
 
-  static Future<List<Map<String, dynamic>>>
-  cargarEquipos() {
+  static Future<List<Map<String, dynamic>>> cargarEquipos() {
     return _ejecutar(() async {
       await _cargar();
-      final texto = await _prefs.getString(
-        claveEquipos,
-      );
+      final texto = await _prefs.getString(claveEquipos);
 
-      return _convertirLista(
-        jsonDecode(texto ?? '[]'),
-      );
+      return _convertirLista(jsonDecode(texto ?? '[]'));
     });
   }
 
@@ -359,13 +328,9 @@ class AlmacenTablas {
     return _ejecutar(() async {
       final registro = await _cargar();
 
-      final textoEquipos = await _prefs.getString(
-        claveEquipos,
-      );
+      final textoEquipos = await _prefs.getString(claveEquipos);
 
-      final equipos = _convertirLista(
-        jsonDecode(textoEquipos ?? '[]'),
-      );
+      final equipos = _convertirLista(jsonDecode(textoEquipos ?? '[]'));
 
       return MotorTablas.calcular(
         torneo: torneo,
@@ -388,8 +353,10 @@ class AlmacenTablas {
   }
 
   static bool _partidoDeClasificacion(
-      PartidoTabla partido, String torneo, String categoria,
-      ) => MotorTablas.mismaClasificacion(
+    PartidoTabla partido,
+    String torneo,
+    String categoria,
+  ) => MotorTablas.mismaClasificacion(
     torneoA: partido.torneo,
     categoriaA: partido.categoria,
     torneoB: torneo,
@@ -412,19 +379,22 @@ class AlmacenTablas {
     required int temporadaEsperada,
   }) {
     return _ejecutar(() async {
+      await PermisosArena.exigirAdministrador();
       if (torneo.trim().isEmpty || categoria.trim().isEmpty) {
         throw const FormatException('Torneo o categoría inválidos.');
       }
       final registro = await _cargar();
-      final catalogo = _convertirLista(jsonDecode(
-        await _prefs.getString('torneos_categorias') ?? '[]',
-      ));
-      if (!catalogo.any((e) => MotorTablas.mismaClasificacion(
-        torneoA: MotorTablas.texto(e['torneo']),
-        categoriaA: MotorTablas.texto(e['categoria']),
-        torneoB: torneo,
-        categoriaB: categoria,
-      ))) {
+      final catalogo = _convertirLista(
+        jsonDecode(await _prefs.getString('torneos_categorias') ?? '[]'),
+      );
+      if (!catalogo.any(
+        (e) => MotorTablas.mismaClasificacion(
+          torneoA: MotorTablas.texto(e['torneo']),
+          categoriaA: MotorTablas.texto(e['categoria']),
+          torneoB: torneo,
+          categoriaB: categoria,
+        ),
+      )) {
         throw const FormatException('La clasificación ya no está registrada.');
       }
       final clave = _claveTemporada(torneo, categoria);
@@ -435,9 +405,9 @@ class AlmacenTablas {
         );
       }
       final equipos = await _leerEquipos();
-      final partidosCerrados = registro.partidos.where(
-            (p) => _partidoDeClasificacion(p, torneo, categoria),
-      ).toList();
+      final partidosCerrados = registro.partidos
+          .where((p) => _partidoDeClasificacion(p, torneo, categoria))
+          .toList();
       final tablaCerrada = MotorTablas.calcular(
         torneo: torneo,
         categoria: categoria,
@@ -453,7 +423,7 @@ class AlmacenTablas {
         'tabla': tablaCerrada.map((f) => f.toJson()).toList(),
       });
       registro.partidos.removeWhere(
-            (p) => _partidoDeClasificacion(p, torneo, categoria),
+        (p) => _partidoDeClasificacion(p, torneo, categoria),
       );
       registro.temporadas[clave] = actual + 1;
       // Historial, identificadores procesados y catálogo permanecen.
@@ -469,16 +439,19 @@ class AlmacenTablas {
   }) {
     return _ejecutar(() async {
       final registro = await _cargar();
-      return registro.temporadasArchivadas.where((e) =>
-          MotorTablas.mismaClasificacion(
-            torneoA: MotorTablas.texto(e['torneo']),
-            categoriaA: MotorTablas.texto(e['categoria']),
-            torneoB: torneo,
-            categoriaB: categoria,
-          ),
-      ).map((e) => Map<String, dynamic>.from(
-        jsonDecode(jsonEncode(e)) as Map,
-      )).toList();
+      return registro.temporadasArchivadas
+          .where(
+            (e) => MotorTablas.mismaClasificacion(
+              torneoA: MotorTablas.texto(e['torneo']),
+              categoriaA: MotorTablas.texto(e['categoria']),
+              torneoB: torneo,
+              categoriaB: categoria,
+            ),
+          )
+          .map(
+            (e) => Map<String, dynamic>.from(jsonDecode(jsonEncode(e)) as Map),
+          )
+          .toList();
     });
   }
 
@@ -492,20 +465,20 @@ class AlmacenTablas {
     required int temporadaEsperada,
   }) {
     return _ejecutar(() async {
+      await PermisosArena.exigirAdministrador();
       if (torneo.trim().isEmpty || categoria.trim().isEmpty) {
         throw const FormatException('Torneo o categoría inválidos.');
       }
       final registro = await _cargar();
-      final catalogo = _convertirLista(jsonDecode(
-        await _prefs.getString('torneos_categorias') ?? '[]',
-      ));
-      bool pertenece(Map<String, dynamic> e) =>
-          MotorTablas.mismaClasificacion(
-            torneoA: MotorTablas.texto(e['torneo']),
-            categoriaA: MotorTablas.texto(e['categoria']),
-            torneoB: torneo,
-            categoriaB: categoria,
-          );
+      final catalogo = _convertirLista(
+        jsonDecode(await _prefs.getString('torneos_categorias') ?? '[]'),
+      );
+      bool pertenece(Map<String, dynamic> e) => MotorTablas.mismaClasificacion(
+        torneoA: MotorTablas.texto(e['torneo']),
+        categoriaA: MotorTablas.texto(e['categoria']),
+        torneoB: torneo,
+        categoriaB: categoria,
+      );
       if (!catalogo.any(pertenece)) {
         throw const FormatException('La clasificación ya no está registrada.');
       }
@@ -518,7 +491,7 @@ class AlmacenTablas {
       }
 
       registro.partidos.removeWhere(
-            (p) => _partidoDeClasificacion(p, torneo, categoria),
+        (p) => _partidoDeClasificacion(p, torneo, categoria),
       );
       registro.temporadasArchivadas.removeWhere(pertenece);
       registro.temporadas[clave] = actual + 1;
@@ -535,14 +508,15 @@ class AlmacenTablas {
 
   static Future<void> eliminarTorneo({required String torneo}) {
     return _ejecutar(() async {
+      await PermisosArena.exigirAdministrador();
       final nombre = MotorTablas.normalizar(torneo);
       if (nombre.isEmpty) {
         throw const FormatException('Torneo inválido.');
       }
       final registro = await _cargar();
-      final catalogo = _convertirLista(jsonDecode(
-        await _prefs.getString('torneos_categorias') ?? '[]',
-      ));
+      final catalogo = _convertirLista(
+        jsonDecode(await _prefs.getString('torneos_categorias') ?? '[]'),
+      );
       bool pertenece(dynamic valor) =>
           MotorTablas.normalizar(MotorTablas.texto(valor)) == nombre;
       final categorias = catalogo.where((e) => pertenece(e['torneo']));
@@ -574,6 +548,132 @@ class AlmacenTablas {
       // Conservar IDs evita recontabilizar cédulas antiguas.
       await _guardar(registro);
     });
+  }
+
+  // Borrado de catálogo: distinto de eliminarTabla/eliminarTorneo.
+  // Conserva las cédulas y los IDs procesados.
+  static Future<int> eliminarClasificacionCompleta({
+    required String torneo,
+    String? categoria,
+  }) {
+    return _ejecutar(() async {
+      await PermisosArena.exigirAdministrador();
+      final t = MotorTablas.normalizar(torneo);
+      final c = categoria == null ? null : MotorTablas.normalizar(categoria);
+      if (t.isEmpty || c == '') {
+        throw const FormatException('Clasificación inválida.');
+      }
+      final registro = await _cargar();
+      final catalogo = _convertirLista(
+        jsonDecode(await _prefs.getString('torneos_categorias') ?? '[]'),
+      );
+      bool coincide(dynamic tor, dynamic cat) =>
+          MotorTablas.normalizar(MotorTablas.texto(tor)) == t &&
+          (c == null || MotorTablas.normalizar(MotorTablas.texto(cat)) == c);
+      final borrar = catalogo
+          .where((e) => coincide(e['torneo'], e['categoria']))
+          .toList();
+      if (borrar.isEmpty) {
+        throw const FormatException('La clasificación ya no está registrada.');
+      }
+      final idsCategoria = borrar
+          .map((e) => MotorTablas.texto(e['id']))
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      final equipos = await _leerEquipos();
+      final idsEquipo = equipos
+          .where(
+            (e) =>
+                coincide(e['torneo'], e['categoria']) ||
+                idsCategoria.contains(MotorTablas.texto(e['categoriaId'])),
+          )
+          .map((e) => MotorTablas.texto(e['id']))
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      final claves = <String>{
+        for (final e in borrar)
+          _claveTemporada(torneo, MotorTablas.texto(e['categoria'])),
+        for (final p in registro.partidos)
+          if (coincide(p.torneo, p.categoria))
+            _claveTemporada(p.torneo, p.categoria),
+        for (final e in registro.temporadasArchivadas)
+          if (coincide(e['torneo'], e['categoria']))
+            _claveTemporada(torneo, MotorTablas.texto(e['categoria'])),
+      };
+      for (final clave in claves) {
+        registro.temporadas[clave] = (registro.temporadas[clave] ?? 1) + 1;
+      }
+      registro.partidos.removeWhere((p) => coincide(p.torneo, p.categoria));
+      registro.temporadasArchivadas.removeWhere(
+        (e) => coincide(e['torneo'], e['categoria']),
+      );
+      // Guardar primero la intención junto con los resultados modificados.
+      registro.eliminacionCatalogoPendiente = {
+        'torneo': t,
+        'categoria': c,
+        'idsCategoria': idsCategoria.toList(),
+        'idsEquipo': idsEquipo.toList(),
+      };
+      await _guardar(registro);
+      await _finalizarEliminacionCatalogo(registro);
+      return idsEquipo.length;
+    });
+  }
+
+  static Future<void> recuperarEliminacionPendiente() {
+    return _ejecutar(() async {
+      final texto = await _prefs.getString(claveRegistro);
+      if (texto == null) return;
+      final json = Map<String, dynamic>.from(jsonDecode(texto) as Map);
+      if (json['eliminacionCatalogoPendiente'] != null) {
+        await _cargar();
+      }
+    });
+  }
+
+  static Future<void> _finalizarEliminacionCatalogo(
+    _RegistroArena registro,
+  ) async {
+    final pendiente = registro.eliminacionCatalogoPendiente;
+    if (pendiente == null) return;
+    final t = pendiente['torneo'] as String;
+    final c = pendiente['categoria'] as String?;
+    if (t.isEmpty || c == '') {
+      throw const FormatException('Borrado pendiente inválido.');
+    }
+    final idsCategoria = Set<String>.from(pendiente['idsCategoria'] as List);
+    final idsEquipo = Set<String>.from(pendiente['idsEquipo'] as List);
+    bool coincide(Map<String, dynamic> e) =>
+        MotorTablas.normalizar(MotorTablas.texto(e['torneo'])) == t &&
+        (c == null ||
+            MotorTablas.normalizar(MotorTablas.texto(e['categoria'])) == c);
+    final equipos = await _leerEquipos();
+    final catalogo = _convertirLista(
+      jsonDecode(await _prefs.getString('torneos_categorias') ?? '[]'),
+    );
+    equipos.removeWhere(
+      (e) =>
+          coincide(e) ||
+          idsCategoria.contains(MotorTablas.texto(e['categoriaId'])) ||
+          idsEquipo.contains(MotorTablas.texto(e['id'])),
+    );
+    catalogo.removeWhere(
+      (e) => coincide(e) || idsCategoria.contains(MotorTablas.texto(e['id'])),
+    );
+    await _prefs.setString(claveEquipos, jsonEncode(equipos));
+    await _prefs.setString('torneos_categorias', jsonEncode(catalogo));
+    // Quitar la selección anterior de equipos solo si está afectada.
+    final seleccion = await _prefs.getString('partido_equipos');
+    if (seleccion != null) {
+      final datos = jsonDecode(seleccion);
+      if (datos is Map &&
+          (idsEquipo.contains(MotorTablas.texto(datos['localId'])) ||
+              idsEquipo.contains(MotorTablas.texto(datos['visitanteId'])))) {
+        await _prefs.remove('partido_equipos');
+      }
+    }
+    registro.eliminacionCatalogoPendiente = null;
+    await _guardar(registro);
   }
 
   // Eliminar definitivamente las aportaciones de un equipo también
@@ -608,9 +708,9 @@ class AlmacenTablas {
   // ==============================================
 
   static List<Map<String, dynamic>> _prepararAltas(
-      Map<String, dynamic> cedula,
-      Map<String, List<Map<String, dynamic>>>? nuevas,
-      ) {
+    Map<String, dynamic> cedula,
+    Map<String, List<Map<String, dynamic>>>? nuevas,
+  ) {
     final altas = <Map<String, dynamic>>[];
     for (final lado in ['local', 'visitante']) {
       final jugadores = nuevas?[lado] ?? <Map<String, dynamic>>[];
@@ -626,8 +726,11 @@ class AlmacenTablas {
         if (numero == null || numero < 1 || numero > 99 || nombre.isEmpty) {
           throw const FormatException('Datos de jugador inválidos.');
         }
-        if (!plantilla.any((j) => int.tryParse('${j['numero']}') == numero &&
-            MotorTablas.texto(j['nombre']) == nombre)) {
+        if (!plantilla.any(
+          (j) =>
+              int.tryParse('${j['numero']}') == numero &&
+              MotorTablas.texto(j['nombre']) == nombre,
+        )) {
           throw const FormatException('El jugador no está en la cédula.');
         }
       }
@@ -635,7 +738,9 @@ class AlmacenTablas {
         'id': id,
         'torneo': equipo['torneo'],
         'categoria': equipo['categoria'],
-        'jugadores': jugadores.map((j) => Map<String, dynamic>.from(j)).toList(),
+        'jugadores': jugadores
+            .map((j) => Map<String, dynamic>.from(j))
+            .toList(),
       });
     }
     return altas;
@@ -644,14 +749,18 @@ class AlmacenTablas {
   // Mezclar únicamente las altas; conservar la plantilla y demás datos existentes.
   // Si se repite una operación ya aplicada, no duplicar jugadores.
   static void _aplicarAltas(
-      List<Map<String, dynamic>> equipos,
-      List<Map<String, dynamic>> altas,
-      ) {
+    List<Map<String, dynamic>> equipos,
+    List<Map<String, dynamic>> altas,
+  ) {
     for (final alta in altas) {
       final id = MotorTablas.texto(alta['id']);
-      final indice = equipos.indexWhere((e) => MotorTablas.texto(e['id']) == id);
+      final indice = equipos.indexWhere(
+        (e) => MotorTablas.texto(e['id']) == id,
+      );
       if (id.isEmpty || indice < 0) {
-        throw const FormatException('El equipo de un jugador nuevo ya no existe.');
+        throw const FormatException(
+          'El equipo de un jugador nuevo ya no existe.',
+        );
       }
       final equipo = equipos[indice];
       if (!_mismaClasificacionEquipo(equipo, alta)) {
@@ -664,15 +773,17 @@ class AlmacenTablas {
         if (numero == null || numero < 1 || numero > 99 || nombre.isEmpty) {
           throw const FormatException('Datos de jugador inválidos.');
         }
-        final existentes = plantilla.where(
-              (j) => int.tryParse('${j['numero']}') == numero,
-        ).toList();
+        final existentes = plantilla
+            .where((j) => int.tryParse('${j['numero']}') == numero)
+            .toList();
         if (existentes.isNotEmpty) {
           if (existentes.length == 1 &&
               MotorTablas.texto(existentes.single['nombre']) == nombre) {
             continue;
           }
-          throw FormatException('El número $numero ya pertenece a otro jugador.');
+          throw FormatException(
+            'El número $numero ya pertenece a otro jugador.',
+          );
         }
         if (plantilla.length >= 20) {
           throw const FormatException('El equipo ya tiene 20 jugadores.');
@@ -702,24 +813,43 @@ class AlmacenTablas {
       final equipos = await _leerEquipos();
       final id = MotorTablas.texto(copia['id']);
       final indice = equipos.indexWhere(
-            (e) => MotorTablas.texto(e['id']) == id,
+        (e) => MotorTablas.texto(e['id']) == id,
       );
       if (id.isEmpty || indice < 0) {
         throw const FormatException('No se encontró el equipo.');
       }
       final anterior = equipos[indice];
-      final actualizado = <String, dynamic>{...anterior, ...copia, 'id': id};
+      final rol = await PermisosArena.verificar();
+      if (rol == RolArena.cronometrista) {
+        for (final campo in ['torneo', 'categoria', 'categoriaId']) {
+          if (copia.containsKey(campo) && copia[campo] != anterior[campo]) {
+            throw const FormatException(PermisosArena.mensaje);
+          }
+        }
+      }
+      final actualizado = rol == RolArena.administrador
+          ? <String, dynamic>{...anterior, ...copia, 'id': id}
+          : <String, dynamic>{
+              ...anterior,
+              if (copia.containsKey('nombre')) 'nombre': copia['nombre'],
+              if (copia.containsKey('jugadores'))
+                'jugadores': copia['jugadores'],
+            };
       final nombre = MotorTablas.texto(actualizado['nombre']);
       if (nombre.isEmpty) {
         throw const FormatException('El nombre del equipo no es válido.');
       }
-      final repetido = equipos.any((e) =>
-      MotorTablas.texto(e['id']) != id &&
-          MotorTablas.normalizar(MotorTablas.texto(e['nombre'])) ==
-              MotorTablas.normalizar(nombre) &&
-          _mismaClasificacionEquipo(e, actualizado));
+      final repetido = equipos.any(
+        (e) =>
+            MotorTablas.texto(e['id']) != id &&
+            MotorTablas.normalizar(MotorTablas.texto(e['nombre'])) ==
+                MotorTablas.normalizar(nombre) &&
+            _mismaClasificacionEquipo(e, actualizado),
+      );
       if (repetido) {
-        throw const FormatException('Ya existe un equipo con ese nombre en esta clasificación.');
+        throw const FormatException(
+          'Ya existe un equipo con ese nombre en esta clasificación.',
+        );
       }
       if (_mismaClasificacionEquipo(anterior, actualizado)) {
         // Cambios de nombre o plantilla: no tocar los resultados.
@@ -733,9 +863,9 @@ class AlmacenTablas {
   }
 
   static bool _mismaClasificacionEquipo(
-      Map<String, dynamic> a,
-      Map<String, dynamic> b,
-      ) => MotorTablas.mismaClasificacion(
+    Map<String, dynamic> a,
+    Map<String, dynamic> b,
+  ) => MotorTablas.mismaClasificacion(
     torneoA: MotorTablas.texto(a['torneo']),
     categoriaA: MotorTablas.texto(a['categoria']),
     torneoB: MotorTablas.texto(b['torneo']),
@@ -744,6 +874,7 @@ class AlmacenTablas {
 
   static Future<void> eliminarEquipo(String equipoId) {
     return _ejecutar(() async {
+      await PermisosArena.exigirAdministrador();
       final id = equipoId.trim();
       if (id.isEmpty) {
         throw const FormatException('Identificador de equipo inválido.');
@@ -759,10 +890,10 @@ class AlmacenTablas {
   }
 
   static Future<void> _iniciarCambioEquipo(
-      _RegistroArena registro,
-      String id,
-      Map<String, dynamic>? nuevo,
-      ) async {
+    _RegistroArena registro,
+    String id,
+    Map<String, dynamic>? nuevo,
+  ) async {
     for (var i = 0; i < registro.partidos.length; i++) {
       registro.partidos[i] = registro.partidos[i].retirarEquipo(id);
     }
@@ -785,7 +916,9 @@ class AlmacenTablas {
       equipos.removeWhere((e) => MotorTablas.texto(e['id']) == id);
     } else {
       if (indice < 0) {
-        throw const FormatException('No se pudo recuperar el cambio del equipo.');
+        throw const FormatException(
+          'No se pudo recuperar el cambio del equipo.',
+        );
       }
       equipos[indice] = Map<String, dynamic>.from(nuevo as Map);
     }
@@ -805,27 +938,17 @@ class AlmacenTablas {
   // Los puntos de sus antiguos rivales
   // permanecerán intactos.
 
-  static Future<void> retirarEquipo(
-      String equipoId,
-      ) {
+  static Future<void> retirarEquipo(String equipoId) {
     return _ejecutar(() async {
+      await PermisosArena.exigirAdministrador();
       if (equipoId.trim().isEmpty) {
-        throw const FormatException(
-          'Identificador de equipo inválido.',
-        );
+        throw const FormatException('Identificador de equipo inválido.');
       }
 
       final registro = await _cargar();
 
-      for (
-      int i = 0;
-      i < registro.partidos.length;
-      i++
-      ) {
-        registro.partidos[i] =
-            registro.partidos[i].retirarEquipo(
-              equipoId,
-            );
+      for (int i = 0; i < registro.partidos.length; i++) {
+        registro.partidos[i] = registro.partidos[i].retirarEquipo(equipoId);
       }
 
       await _guardar(registro);
@@ -850,6 +973,7 @@ class _RegistroArena {
   final List<Map<String, dynamic>> temporadasArchivadas;
 
   Map<String, dynamic>? cambioEquipoPendiente;
+  Map<String, dynamic>? eliminacionCatalogoPendiente;
   final List<Map<String, dynamic>> altasJugadoresPendientes;
 
   _RegistroArena({
@@ -858,12 +982,14 @@ class _RegistroArena {
     required this.idsProcesados,
     required this.incidenciasMigracion,
     this.cambioEquipoPendiente,
+    this.eliminacionCatalogoPendiente,
     List<Map<String, dynamic>>? altasJugadoresPendientes,
     Map<String, int>? temporadas,
     List<Map<String, dynamic>>? temporadasArchivadas,
-  }) : altasJugadoresPendientes = altasJugadoresPendientes ?? <Map<String, dynamic>>[],
-        temporadas = temporadas ?? <String, int>{},
-        temporadasArchivadas = temporadasArchivadas ?? <Map<String, dynamic>>[];
+  }) : altasJugadoresPendientes =
+           altasJugadoresPendientes ?? <Map<String, dynamic>>[],
+       temporadas = temporadas ?? <String, int>{},
+       temporadasArchivadas = temporadasArchivadas ?? <Map<String, dynamic>>[];
 
   // ==============================================
   // CONVERTIR REGISTRO A JSON
@@ -875,15 +1001,11 @@ class _RegistroArena {
 
       'historial': historial,
 
-      'partidos': partidos
-          .map((partido) => partido.toJson())
-          .toList(),
+      'partidos': partidos.map((partido) => partido.toJson()).toList(),
 
-      'idsProcesados':
-      idsProcesados.toList(),
+      'idsProcesados': idsProcesados.toList(),
 
-      'incidenciasMigracion':
-      incidenciasMigracion,
+      'incidenciasMigracion': incidenciasMigracion,
 
       'temporadas': temporadas,
       'temporadasArchivadas': temporadasArchivadas,
@@ -892,6 +1014,8 @@ class _RegistroArena {
 
       if (cambioEquipoPendiente != null)
         'cambioEquipoPendiente': cambioEquipoPendiente,
+      if (eliminacionCatalogoPendiente != null)
+        'eliminacionCatalogoPendiente': eliminacionCatalogoPendiente,
     };
   }
 
@@ -899,47 +1023,41 @@ class _RegistroArena {
   // RECUPERAR REGISTRO DESDE JSON
   // ==============================================
 
-  factory _RegistroArena.fromJson(
-      Map<String, dynamic> json,
-      ) {
+  factory _RegistroArena.fromJson(Map<String, dynamic> json) {
     if (json['version'] != 1) {
-      throw const FormatException(
-        'Versión de almacenamiento no compatible.',
-      );
+      throw const FormatException('Versión de almacenamiento no compatible.');
     }
 
-    final historial =
-    AlmacenTablas._convertirLista(
-      json['historial'],
-    );
+    final historial = AlmacenTablas._convertirLista(json['historial']);
 
-    final partidos =
-    AlmacenTablas._convertirLista(
-      json['partidos'],
-    ).map(
-          (item) => PartidoTabla.fromJson(item),
-    ).toList();
+    final partidos = AlmacenTablas._convertirLista(json['partidos'])
+        .map((item) => PartidoTabla.fromJson(item))
+        .toList();
 
-    final idsProcesados =
-    List<String>.from(
-      json['idsProcesados'] as List,
-    ).toSet();
+    final idsProcesados = List<String>.from(json['idsProcesados'] as List)
+        .toSet();
 
-    final incidencias =
-    List<String>.from(
-      json['incidenciasMigracion'] as List,
-    );
+    final incidencias = List<String>.from(json['incidenciasMigracion'] as List);
 
     return _RegistroArena(
       historial: historial,
       partidos: partidos,
       idsProcesados: idsProcesados,
       incidenciasMigracion: incidencias,
-      temporadas: Map<String, int>.from((json['temporadas'] ?? <String, int>{}) as Map),
-      temporadasArchivadas: AlmacenTablas._convertirLista(json['temporadasArchivadas'] ?? []),
+      temporadas: Map<String, int>.from(
+        (json['temporadas'] ?? <String, int>{}) as Map,
+      ),
+      temporadasArchivadas: AlmacenTablas._convertirLista(
+        json['temporadasArchivadas'] ?? [],
+      ),
       altasJugadoresPendientes: AlmacenTablas._convertirLista(
         json['altasJugadoresPendientes'] ?? [],
       ),
+      eliminacionCatalogoPendiente: json['eliminacionCatalogoPendiente'] == null
+          ? null
+          : Map<String, dynamic>.from(
+              json['eliminacionCatalogoPendiente'] as Map,
+            ),
       cambioEquipoPendiente: json['cambioEquipoPendiente'] == null
           ? null
           : Map<String, dynamic>.from(json['cambioEquipoPendiente'] as Map),

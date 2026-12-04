@@ -1,10 +1,11 @@
-
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arena_estilo.dart';
+import 'almacen_tablas.dart';
+import 'permisos_arena.dart';
 
 // ==========================================
 // AGREGAR CATEGORÍA - ARENA MOUSTACHE
@@ -14,20 +15,15 @@ class AgregarCategoria extends StatefulWidget {
   const AgregarCategoria({super.key});
 
   @override
-  State<AgregarCategoria> createState() =>
-      _AgregarCategoriaState();
+  State<AgregarCategoria> createState() => _AgregarCategoriaState();
 }
 
-class _AgregarCategoriaState
-    extends State<AgregarCategoria> {
-  static const String claveCategorias =
-      'torneos_categorias';
+class _AgregarCategoriaState extends State<AgregarCategoria> {
+  static const String claveCategorias = 'torneos_categorias';
 
-  final TextEditingController torneoController =
-  TextEditingController();
+  final TextEditingController torneoController = TextEditingController();
 
-  final TextEditingController categoriaController =
-  TextEditingController();
+  final TextEditingController categoriaController = TextEditingController();
 
   List<Map<String, dynamic>> categorias = [];
 
@@ -54,10 +50,7 @@ class _AgregarCategoriaState
   // ==========================================
 
   String limpiar(String texto) {
-    return texto.trim().replaceAll(
-      RegExp(r'\s+'),
-      ' ',
-    );
+    return texto.trim().replaceAll(RegExp(r'\s+'), ' ');
   }
 
   String normalizar(String texto) {
@@ -67,29 +60,21 @@ class _AgregarCategoriaState
   void mostrarMensaje(String texto) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(texto),
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
   }
 
   bool existeCategoria(
-      List<Map<String, dynamic>> lista,
-      String torneo,
-      String categoria,
-      ) {
+    List<Map<String, dynamic>> lista,
+    String torneo,
+    String categoria,
+  ) {
     return lista.any((registro) {
-      final torneoGuardado =
-          registro['torneo']?.toString() ?? '';
+      final torneoGuardado = registro['torneo']?.toString() ?? '';
 
-      final categoriaGuardada =
-          registro['categoria']?.toString() ?? '';
+      final categoriaGuardada = registro['categoria']?.toString() ?? '';
 
-      return normalizar(torneoGuardado) ==
-          normalizar(torneo) &&
-          normalizar(categoriaGuardada) ==
-              normalizar(categoria);
+      return normalizar(torneoGuardado) == normalizar(torneo) &&
+          normalizar(categoriaGuardada) == normalizar(categoria);
     });
   }
 
@@ -106,20 +91,13 @@ class _AgregarCategoriaState
     });
 
     try {
+      await AlmacenTablas.recuperarEliminacionPendiente();
       final prefs = SharedPreferencesAsync();
 
-      final texto = await prefs.getString(
-        claveCategorias,
-      );
+      final texto = await prefs.getString(claveCategorias);
 
-      final lista =
-      (jsonDecode(texto ?? '[]') as List)
-          .map(
-            (elemento) =>
-        Map<String, dynamic>.from(
-          elemento as Map,
-        ),
-      )
+      final lista = (jsonDecode(texto ?? '[]') as List)
+          .map((elemento) => Map<String, dynamic>.from(elemento as Map))
           .toList();
 
       if (!mounted) return;
@@ -145,36 +123,24 @@ class _AgregarCategoriaState
   Future<void> guardarCategoria() async {
     if (guardando || cargando) return;
 
-    final torneo = limpiar(
-      torneoController.text,
-    );
+    final torneo = limpiar(torneoController.text);
 
-    final categoria = limpiar(
-      categoriaController.text,
-    );
+    final categoria = limpiar(categoriaController.text);
 
     if (torneo.isEmpty) {
-      mostrarMensaje(
-        'Escribe el nombre del torneo.',
-      );
+      mostrarMensaje('Escribe el nombre del torneo.');
       return;
     }
 
     if (categoria.isEmpty) {
-      mostrarMensaje(
-        'Escribe la categoría.',
-      );
+      mostrarMensaje('Escribe la categoría.');
       return;
     }
 
-    if (existeCategoria(
-      categorias,
-      torneo,
-      categoria,
-    )) {
+    if (existeCategoria(categorias, torneo, categoria)) {
       mostrarMensaje(
         'Esta categoría ya está registrada '
-            'en ese torneo.',
+        'en ese torneo.',
       );
       return;
     }
@@ -184,27 +150,17 @@ class _AgregarCategoriaState
     });
 
     try {
+      await PermisosArena.exigirAdministrador();
+      await AlmacenTablas.recuperarEliminacionPendiente();
       final prefs = SharedPreferencesAsync();
 
-      final textoActual = await prefs.getString(
-        claveCategorias,
-      );
+      final textoActual = await prefs.getString(claveCategorias);
 
-      final listaActual =
-      (jsonDecode(textoActual ?? '[]') as List)
-          .map(
-            (elemento) =>
-        Map<String, dynamic>.from(
-          elemento as Map,
-        ),
-      )
+      final listaActual = (jsonDecode(textoActual ?? '[]') as List)
+          .map((elemento) => Map<String, dynamic>.from(elemento as Map))
           .toList();
 
-      if (existeCategoria(
-        listaActual,
-        torneo,
-        categoria,
-      )) {
+      if (existeCategoria(listaActual, torneo, categoria)) {
         if (!mounted) return;
 
         setState(() {
@@ -213,7 +169,7 @@ class _AgregarCategoriaState
 
         mostrarMensaje(
           'Esta categoría ya está registrada '
-              'en ese torneo.',
+          'en ese torneo.',
         );
         return;
       }
@@ -229,10 +185,7 @@ class _AgregarCategoriaState
 
       listaActual.add(nuevaCategoria);
 
-      await prefs.setString(
-        claveCategorias,
-        jsonEncode(listaActual),
-      );
+      await prefs.setString(claveCategorias, jsonEncode(listaActual));
 
       if (!mounted) return;
 
@@ -246,12 +199,10 @@ class _AgregarCategoriaState
 
       mostrarMensaje(
         'Categoría "$categoria" guardada '
-            'en "$torneo".',
+        'en "$torneo".',
       );
     } catch (e) {
-      mostrarMensaje(
-        'No se pudo guardar la categoría: $e',
-      );
+      mostrarMensaje('No se pudo guardar la categoría: $e');
     } finally {
       if (mounted) {
         setState(() {
@@ -261,30 +212,168 @@ class _AgregarCategoriaState
     }
   }
 
+  Future<void> solicitarEliminacion(String torneo, String categoria) async {
+    if (guardando || cargando) return;
+    setState(() => guardando = true);
+    try {
+      await PermisosArena.exigirAdministrador();
+      if (!mounted) return;
+      final todo = await showDialog<bool>(
+        context: context,
+        builder: (dialogo) => AlertDialog(
+          backgroundColor: const Color(0xFF24191B),
+          title: const Text(
+            'OPCIONES DE ELIMINACIÓN',
+            style: TextStyle(
+              color: ArenaColores.dorado,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Text(
+            'Torneo: $torneo · Categoría: $categoria',
+            style: const TextStyle(color: Colors.white),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogo),
+              child: const Text(
+                'CANCELAR',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogo, false),
+              child: Text(
+                'ELIMINAR SOLO $categoria',
+                style: const TextStyle(color: ArenaColores.dorado),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogo, true),
+              child: const Text(
+                'ELIMINAR TORNEO COMPLETO',
+                style: TextStyle(color: Color(0xFFFF9999)),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (todo == null || !mounted) return;
+      final esperado = todo ? torneo : '$torneo / $categoria';
+      var escrito = '';
+      final confirmado = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogo) => StatefulBuilder(
+          builder: (context, actualizar) => AlertDialog(
+            backgroundColor: const Color(0xFF24191B),
+            icon: const Icon(
+              Icons.delete_forever,
+              color: Color(0xFFFF9999),
+              size: 40,
+            ),
+            title: Text(
+              todo ? 'ELIMINAR TORNEO' : 'ELIMINAR CATEGORÍA',
+              style: const TextStyle(
+                color: ArenaColores.dorado,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    esperado.toUpperCase(),
+                    style: const TextStyle(
+                      color: ArenaColores.dorado,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    todo
+                        ? 'Se eliminarán todas las categorías, equipos, jugadores y estadísticas de este torneo.'
+                        : 'Se eliminarán solo esta categoría, sus equipos, jugadores y estadísticas.',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Se conservan las cédulas del historial y los demás torneos. Esta acción no se puede deshacer.',
+                    style: TextStyle(color: Color(0xFFFF9999)),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Escribe $esperado para confirmar:',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    onChanged: (valor) => actualizar(() => escrito = valor),
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      filled: true,
+                      fillColor: Color(0xFF38282A),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogo, false),
+                child: const Text(
+                  'CANCELAR',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: normalizar(escrito) == normalizar(esperado)
+                    ? () => Navigator.pop(dialogo, true)
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF9B2026),
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('ELIMINAR'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmado != true || !mounted) return;
+      final cantidad = await AlmacenTablas.eliminarClasificacionCompleta(
+        torneo: torneo,
+        categoria: todo ? null : categoria,
+      );
+      if (!mounted) return;
+      await cargarCategorias();
+      if (!mounted) return;
+      mostrarMensaje('Eliminación completada. Equipos eliminados: $cantidad.');
+    } catch (e) {
+      mostrarMensaje('No se pudo completar la eliminación: $e');
+    } finally {
+      if (mounted) setState(() => guardando = false);
+    }
+  }
+
   // ==========================================
   // PANEL METÁLICO
   // ==========================================
 
-  Widget panelMetalico({
-    required Widget child,
-  }) {
+  Widget panelMetalico({required Widget child}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xCCFFD36B),
-          width: 1.2,
-        ),
+        border: Border.all(color: const Color(0xCCFFD36B), width: 1.2),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xF0382021),
-            Color(0xF0181012),
-            Color(0xF00B0809),
-          ],
+          colors: [Color(0xF0382021), Color(0xF0181012), Color(0xF00B0809)],
         ),
         boxShadow: const [
           BoxShadow(
@@ -347,42 +436,25 @@ class _AgregarCategoriaState
           onSubmitted: (_) {
             alEnviar?.call();
           },
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-          ),
+          style: const TextStyle(color: Colors.white, fontSize: 15),
           cursorColor: ArenaColores.dorado,
           decoration: InputDecoration(
             hintText: ayuda,
-            hintStyle: const TextStyle(
-              color: Colors.white54,
-              fontSize: 13,
-            ),
-            prefixIcon: Icon(
-              icono,
-              color: ArenaColores.dorado,
-            ),
+            hintStyle: const TextStyle(color: Colors.white54, fontSize: 13),
+            prefixIcon: Icon(icono, color: ArenaColores.dorado),
             filled: true,
             fillColor: const Color(0xFF24191B),
-            contentPadding:
-            const EdgeInsets.symmetric(
+            contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 16,
             ),
-            border: OutlineInputBorder(
-              borderRadius:
-              BorderRadius.circular(12),
-            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             enabledBorder: OutlineInputBorder(
-              borderRadius:
-              BorderRadius.circular(12),
-              borderSide: const BorderSide(
-                color: Color(0xFFAA8542),
-              ),
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFAA8542)),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius:
-              BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(
                 color: ArenaColores.dorado,
                 width: 2,
@@ -408,19 +480,13 @@ class _AgregarCategoriaState
           height: 46,
           width: 150,
           child: OutlinedButton.icon(
-            onPressed: guardando
-                ? null
-                : () => Navigator.pop(context),
+            onPressed: guardando ? null : () => Navigator.pop(context),
             icon: const Icon(Icons.close),
             label: const Text('CANCELAR'),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.white,
-              side: const BorderSide(
-                color: ArenaColores.rojo,
-                width: 1.5,
-              ),
-              backgroundColor:
-              const Color(0xFF250F11),
+              side: const BorderSide(color: ArenaColores.rojo, width: 1.5),
+              backgroundColor: const Color(0xFF250F11),
             ),
           ),
         ),
@@ -429,29 +495,14 @@ class _AgregarCategoriaState
           height: 46,
           width: 232,
           child: ElevatedButton.icon(
-            onPressed: guardando
-                ? null
-                : guardarCategoria,
-            icon: Icon(
-              guardando
-                  ? Icons.hourglass_top
-                  : Icons.save,
-            ),
-            label: Text(
-              guardando
-                  ? 'GUARDANDO...'
-                  : 'GUARDAR CATEGORÍA',
-            ),
+            onPressed: guardando ? null : guardarCategoria,
+            icon: Icon(guardando ? Icons.hourglass_top : Icons.save),
+            label: Text(guardando ? 'GUARDANDO...' : 'GUARDAR CATEGORÍA'),
             style: ElevatedButton.styleFrom(
-              backgroundColor:
-              const Color(0xFF38220F),
+              backgroundColor: const Color(0xFF38220F),
               foregroundColor: ArenaColores.dorado,
-              disabledForegroundColor:
-              Colors.white54,
-              side: const BorderSide(
-                color: ArenaColores.dorado,
-                width: 1.5,
-              ),
+              disabledForegroundColor: Colors.white54,
+              side: const BorderSide(color: ArenaColores.dorado, width: 1.5),
               elevation: 5,
               textStyle: const TextStyle(
                 fontSize: 13,
@@ -475,10 +526,7 @@ class _AgregarCategoriaState
         children: [
           const Row(
             children: [
-              Icon(
-                Icons.list_alt,
-                color: ArenaColores.dorado,
-              ),
+              Icon(Icons.list_alt, color: ArenaColores.dorado),
 
               SizedBox(width: 10),
 
@@ -500,31 +548,22 @@ class _AgregarCategoriaState
           if (categorias.isEmpty)
             const Text(
               'Todavía no hay categorías guardadas.',
-              style: TextStyle(
-                color: Colors.white70,
-              ),
+              style: TextStyle(color: Colors.white70),
             )
           else
             ...categorias.reversed.map((registro) {
-              final torneo =
-                  registro['torneo']?.toString() ?? '';
+              final torneo = registro['torneo']?.toString() ?? '';
 
-              final categoria =
-                  registro['categoria']?.toString() ?? '';
+              final categoria = registro['categoria']?.toString() ?? '';
 
               return Padding(
-                padding: const EdgeInsets.only(
-                  bottom: 10,
-                ),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: Container(
                   padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(
                     color: const Color(0xFF271B1E),
-                    borderRadius:
-                    BorderRadius.circular(10),
-                    border: Border.all(
-                      color: const Color(0xFF67512F),
-                    ),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF67512F)),
                   ),
                   child: Row(
                     children: [
@@ -538,8 +577,7 @@ class _AgregarCategoriaState
 
                       Expanded(
                         child: Column(
-                          crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               torneo,
@@ -563,6 +601,16 @@ class _AgregarCategoriaState
                         ),
                       ),
 
+                      IconButton(
+                        tooltip: 'Eliminar categoría o torneo',
+                        onPressed: guardando
+                            ? null
+                            : () => solicitarEliminacion(torneo, categoria),
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          color: Color(0xFFFF7777),
+                        ),
+                      ),
                       const Icon(
                         Icons.check_circle,
                         color: Color(0xFF90CF97),
@@ -585,120 +633,109 @@ class _AgregarCategoriaState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ArenaBarraSuperior(
-        titulo: 'AGREGAR CATEGORÍA',
-      ),
+      appBar: const ArenaBarraSuperior(titulo: 'AGREGAR CATEGORÍA'),
 
       body: ArenaFondo(
         child: cargando
             ? const Center(
-          child: CircularProgressIndicator(
-            color: ArenaColores.dorado,
-          ),
-        )
+                child: CircularProgressIndicator(color: ArenaColores.dorado),
+              )
             : SingleChildScrollView(
-          padding: const EdgeInsets.all(18),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 760,
-              ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 14),
-
-                  panelMetalico(
+                padding: const EdgeInsets.all(18),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
                     child: Column(
                       children: [
-                        const Icon(
-                          Icons.emoji_events,
-                          color: ArenaColores.dorado,
-                          size: 44,
-                        ),
+                        const SizedBox(height: 14),
 
-                        const SizedBox(height: 10),
+                        panelMetalico(
+                          child: Column(
+                            children: [
+                              const Icon(
+                                Icons.emoji_events,
+                                color: ArenaColores.dorado,
+                                size: 44,
+                              ),
 
-                        const ArenaTextoMetalico(
-                          texto: 'NUEVA CATEGORÍA',
-                          tamano: 24,
-                          dorado: true,
-                        ),
+                              const SizedBox(height: 10),
 
-                        const SizedBox(height: 7),
+                              const ArenaTextoMetalico(
+                                texto: 'NUEVA CATEGORÍA',
+                                tamano: 24,
+                                dorado: true,
+                              ),
 
-                        const Text(
-                          'Registra una categoría '
-                              'y el torneo al que pertenece.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
+                              const SizedBox(height: 7),
+
+                              const Text(
+                                'Registra una categoría '
+                                'y el torneo al que pertenece.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+
+                              const SizedBox(height: 25),
+
+                              campoFormulario(
+                                titulo: 'TORNEO',
+                                ayuda: 'Ej. Apertura 2026',
+                                icono: Icons.emoji_events,
+                                controller: torneoController,
+                              ),
+
+                              const SizedBox(height: 20),
+
+                              campoFormulario(
+                                titulo: 'CATEGORÍA',
+                                ayuda: 'Ej. A, B, 2015, Sub-17',
+                                icono: Icons.groups_rounded,
+                                controller: categoriaController,
+                                accion: TextInputAction.done,
+                                alEnviar: guardarCategoria,
+                              ),
+
+                              const SizedBox(height: 13),
+
+                              const Text(
+                                'Puedes registrar varias '
+                                'categorías para un mismo torneo.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 12,
+                                ),
+                              ),
+
+                              const SizedBox(height: 28),
+
+                              botonesAccion(),
+                            ],
                           ),
                         ),
 
-                        const SizedBox(height: 25),
-
-                        campoFormulario(
-                          titulo: 'TORNEO',
-                          ayuda: 'Ej. Apertura 2026',
-                          icono: Icons.emoji_events,
-                          controller:
-                          torneoController,
-                        ),
+                        if (error != null) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            error!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ],
 
                         const SizedBox(height: 20),
 
-                        campoFormulario(
-                          titulo: 'CATEGORÍA',
-                          ayuda:
-                          'Ej. A, B, 2015, Sub-17',
-                          icono: Icons.groups_rounded,
-                          controller:
-                          categoriaController,
-                          accion: TextInputAction.done,
-                          alEnviar: guardarCategoria,
-                        ),
+                        listaCategorias(),
 
-                        const SizedBox(height: 13),
-
-                        const Text(
-                          'Puedes registrar varias '
-                              'categorías para un mismo torneo.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white60,
-                            fontSize: 12,
-                          ),
-                        ),
-
-                        const SizedBox(height: 28),
-
-                        botonesAccion(),
+                        const SizedBox(height: 20),
                       ],
                     ),
                   ),
-
-                  if (error != null) ...[
-                    const SizedBox(height: 14),
-                    Text(
-                      error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 20),
-
-                  listaCategorias(),
-
-                  const SizedBox(height: 20),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }

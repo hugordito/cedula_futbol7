@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'permisos_arena.dart';
+import 'almacen_tablas.dart';
+
 class ControlSesion extends StatefulWidget {
   const ControlSesion({super.key, required this.pantallaPrincipal});
 
-  final Widget pantallaPrincipal;
+  final Widget Function(RolArena rol) pantallaPrincipal;
 
   @override
   State<ControlSesion> createState() => _ControlSesionState();
@@ -75,7 +78,7 @@ class _VerificarPermisos extends StatefulWidget {
   });
 
   final String uid;
-  final Widget pantallaPrincipal;
+  final Widget Function(RolArena rol) pantallaPrincipal;
 
   @override
   State<_VerificarPermisos> createState() => _VerificarPermisosState();
@@ -93,12 +96,16 @@ class _VerificarPermisosState extends State<_VerificarPermisos> {
     _perfil = _consultarPerfil();
   }
 
-  Future<DocumentSnapshot<Map<String, dynamic>>> _consultarPerfil() {
-    return FirebaseFirestore.instance
+  Future<DocumentSnapshot<Map<String, dynamic>>> _consultarPerfil() async {
+    final documento = await FirebaseFirestore.instance
         .collection('usuarios')
         .doc(widget.uid)
         .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 15));
+    if (PermisosArena.rolDe(documento.data()) != null) {
+      await AlmacenTablas.recuperarEliminacionPendiente();
+    }
+    return documento;
   }
 
   Future<void> _cerrarSesion() async {
@@ -211,15 +218,11 @@ class _VerificarPermisosState extends State<_VerificarPermisos> {
             'Tu cuenta no tiene un perfil activo. Contacta al administrador.',
           );
         }
-        if (datos['rol'] == 'administrador') {
-          return widget.pantallaPrincipal;
+        final rol = PermisosArena.rolDe(datos);
+        if (rol != null) {
+          return widget.pantallaPrincipal(rol);
         }
-        if (datos['rol'] == 'arbitro') {
-          return _bloqueo(
-            'ACCESO DE ÁRBITRO',
-            'Los permisos de árbitro aún están en configuración.',
-          );
-        }
+
         return _bloqueo(
           'ACCESO NO AUTORIZADO',
           'El rol de tu cuenta no es válido. Contacta al administrador.',

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arena_estilo.dart';
 import 'almacen_tablas.dart';
+import 'permisos_arena.dart';
 
 // ==========================================
 // EDITAR EQUIPO - ARENA MOUSTACHE
@@ -15,10 +16,7 @@ const String _claveCategorias = 'torneos_categorias';
 const String _sinAsignar = '__equipo_sin_asignar__';
 
 String _normalizar(String texto) {
-  return texto
-      .trim()
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .toLowerCase();
+  return texto.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
 }
 
 String _texto(dynamic valor) {
@@ -27,11 +25,7 @@ String _texto(dynamic valor) {
 
 List<Map<String, dynamic>> _leerRegistros(String? datos) {
   return (jsonDecode(datos ?? '[]') as List)
-      .map(
-        (item) => Map<String, dynamic>.from(
-      item as Map,
-    ),
-  )
+      .map((item) => Map<String, dynamic>.from(item as Map))
       .toList();
 }
 
@@ -45,19 +39,16 @@ bool _tieneClasificacion(Map<String, dynamic> equipo) {
 // ==========================================
 
 List<String> _obtenerTorneos(
-    List<Map<String, dynamic>> categorias,
-    List<Map<String, dynamic>> equipos,
-    ) {
+  List<Map<String, dynamic>> categorias,
+  List<Map<String, dynamic>> equipos,
+) {
   final unicos = <String, String>{};
 
   for (final registro in categorias) {
     final torneo = _texto(registro['torneo']);
 
     if (torneo.isNotEmpty) {
-      unicos.putIfAbsent(
-        _normalizar(torneo),
-            () => torneo,
-      );
+      unicos.putIfAbsent(_normalizar(torneo), () => torneo);
     }
   }
 
@@ -66,22 +57,13 @@ List<String> _obtenerTorneos(
 
     final torneo = _texto(equipo['torneo']);
 
-    unicos.putIfAbsent(
-      _normalizar(torneo),
-          () => torneo,
-    );
+    unicos.putIfAbsent(_normalizar(torneo), () => torneo);
   }
 
   final lista = unicos.values.toList()
-    ..sort(
-          (a, b) => _normalizar(a).compareTo(
-        _normalizar(b),
-      ),
-    );
+    ..sort((a, b) => _normalizar(a).compareTo(_normalizar(b)));
 
-  if (equipos.any(
-        (equipo) => !_tieneClasificacion(equipo),
-  )) {
+  if (equipos.any((equipo) => !_tieneClasificacion(equipo))) {
     lista.add(_sinAsignar);
   }
 
@@ -93,10 +75,10 @@ List<String> _obtenerTorneos(
 // ==========================================
 
 List<String> _obtenerCategorias(
-    String? torneo,
-    List<Map<String, dynamic>> categorias,
-    List<Map<String, dynamic>> equipos,
-    ) {
+  String? torneo,
+  List<Map<String, dynamic>> categorias,
+  List<Map<String, dynamic>> equipos,
+) {
   if (torneo == null) return [];
 
   if (torneo == _sinAsignar) {
@@ -106,43 +88,31 @@ List<String> _obtenerCategorias(
   final unicas = <String, String>{};
 
   for (final registro in categorias) {
-    if (_normalizar(_texto(registro['torneo'])) !=
-        _normalizar(torneo)) {
+    if (_normalizar(_texto(registro['torneo'])) != _normalizar(torneo)) {
       continue;
     }
 
     final categoria = _texto(registro['categoria']);
 
     if (categoria.isNotEmpty) {
-      unicas.putIfAbsent(
-        _normalizar(categoria),
-            () => categoria,
-      );
+      unicas.putIfAbsent(_normalizar(categoria), () => categoria);
     }
   }
 
   for (final equipo in equipos) {
     if (!_tieneClasificacion(equipo)) continue;
 
-    if (_normalizar(_texto(equipo['torneo'])) !=
-        _normalizar(torneo)) {
+    if (_normalizar(_texto(equipo['torneo'])) != _normalizar(torneo)) {
       continue;
     }
 
     final categoria = _texto(equipo['categoria']);
 
-    unicas.putIfAbsent(
-      _normalizar(categoria),
-          () => categoria,
-    );
+    unicas.putIfAbsent(_normalizar(categoria), () => categoria);
   }
 
   return unicas.values.toList()
-    ..sort(
-          (a, b) => _normalizar(a).compareTo(
-        _normalizar(b),
-      ),
-    );
+    ..sort((a, b) => _normalizar(a).compareTo(_normalizar(b)));
 }
 
 // ==========================================
@@ -155,8 +125,7 @@ InputDecoration _decoracionSelector({
 }) {
   return InputDecoration(
     labelText: titulo,
-    floatingLabelBehavior:
-    FloatingLabelBehavior.always,
+    floatingLabelBehavior: FloatingLabelBehavior.always,
     labelStyle: const TextStyle(
       color: ArenaColores.negro,
       fontSize: 14,
@@ -169,40 +138,24 @@ InputDecoration _decoracionSelector({
       fontWeight: FontWeight.w800,
       letterSpacing: 0.5,
     ),
-    prefixIcon: Icon(
-      icono,
-      color: ArenaColores.rojo,
-      size: 21,
-    ),
+    prefixIcon: Icon(icono, color: ArenaColores.rojo, size: 21),
     filled: true,
     fillColor: Colors.white,
     isDense: true,
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 12,
-      vertical: 16,
-    ),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(
-        color: Color(0xFFD9B48F),
-      ),
+      borderSide: const BorderSide(color: Color(0xFFD9B48F)),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(
-        color: ArenaColores.rojo,
-        width: 1.5,
-      ),
+      borderSide: const BorderSide(color: ArenaColores.rojo, width: 1.5),
     ),
     disabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(
-        color: Color(0xFFBDBDBD),
-      ),
+      borderSide: const BorderSide(color: Color(0xFFBDBDBD)),
     ),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-    ),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
   );
 }
 
@@ -219,17 +172,11 @@ Widget _selector({
     key: key,
     initialValue: valor,
     isExpanded: true,
-    decoration: _decoracionSelector(
-      titulo: titulo,
-      icono: icono,
-    ),
+    decoration: _decoracionSelector(titulo: titulo, icono: icono),
     hint: Text(
       ayuda,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        fontSize: 13,
-        color: Color(0xFF666666),
-      ),
+      style: const TextStyle(fontSize: 13, color: Color(0xFF666666)),
     ),
     style: const TextStyle(
       color: ArenaColores.negro,
@@ -242,9 +189,7 @@ Widget _selector({
 }
 
 String _etiqueta(String valor) {
-  return valor == _sinAsignar
-      ? 'SIN ASIGNAR'
-      : valor;
+  return valor == _sinAsignar ? 'SIN ASIGNAR' : valor;
 }
 
 // ==========================================
@@ -252,11 +197,12 @@ String _etiqueta(String valor) {
 // ==========================================
 
 class EditarEquipo extends StatefulWidget {
-  const EditarEquipo({super.key});
+  const EditarEquipo({super.key, this.puedeAdministrar = false});
+
+  final bool puedeAdministrar;
 
   @override
-  State<EditarEquipo> createState() =>
-      _EditarEquipoState();
+  State<EditarEquipo> createState() => _EditarEquipoState();
 }
 
 class _EditarEquipoState extends State<EditarEquipo> {
@@ -279,16 +225,12 @@ class _EditarEquipoState extends State<EditarEquipo> {
   // CARGAR EQUIPOS Y CATEGORÍAS
   // ==========================================
 
-  Future<void> cargarDatos({
-    bool conservarFiltros = false,
-  }) async {
+  Future<void> cargarDatos({bool conservarFiltros = false}) async {
     if (!mounted) return;
 
-    final torneoAnterior =
-    conservarFiltros ? torneoSeleccionado : null;
+    final torneoAnterior = conservarFiltros ? torneoSeleccionado : null;
 
-    final categoriaAnterior =
-    conservarFiltros ? categoriaSeleccionada : null;
+    final categoriaAnterior = conservarFiltros ? categoriaSeleccionada : null;
 
     setState(() {
       cargando = true;
@@ -298,13 +240,11 @@ class _EditarEquipoState extends State<EditarEquipo> {
     try {
       final prefs = SharedPreferencesAsync();
 
-      final datosCategorias =
-      await prefs.getString(_claveCategorias);
+      final datosCategorias = await prefs.getString(_claveCategorias);
 
       final equiposCargados = await AlmacenTablas.cargarEquipos();
 
-      final categoriasCargadas =
-      _leerRegistros(datosCategorias);
+      final categoriasCargadas = _leerRegistros(datosCategorias);
 
       if (!mounted) return;
 
@@ -314,10 +254,16 @@ class _EditarEquipoState extends State<EditarEquipo> {
 
         final torneos = _obtenerTorneos(categorias, equipos);
         torneoSeleccionado = torneos.contains(torneoAnterior)
-            ? torneoAnterior : null;
-        final disponibles = _obtenerCategorias(torneoSeleccionado, categorias, equipos);
+            ? torneoAnterior
+            : null;
+        final disponibles = _obtenerCategorias(
+          torneoSeleccionado,
+          categorias,
+          equipos,
+        );
         categoriaSeleccionada = disponibles.contains(categoriaAnterior)
-            ? categoriaAnterior : null;
+            ? categoriaAnterior
+            : null;
 
         cargando = false;
       });
@@ -336,8 +282,7 @@ class _EditarEquipoState extends State<EditarEquipo> {
   // ==========================================
 
   List<Map<String, dynamic>> get equiposFiltrados {
-    if (torneoSeleccionado == null ||
-        categoriaSeleccionada == null) {
+    if (torneoSeleccionado == null || categoriaSeleccionada == null) {
       return [];
     }
 
@@ -347,15 +292,14 @@ class _EditarEquipoState extends State<EditarEquipo> {
       }
 
       return _normalizar(_texto(equipo['torneo'])) ==
-          _normalizar(torneoSeleccionado!) &&
+              _normalizar(torneoSeleccionado!) &&
           _normalizar(_texto(equipo['categoria'])) ==
               _normalizar(categoriaSeleccionada!);
     }).toList();
 
     lista.sort((a, b) {
-      return _normalizar(_texto(a['nombre'])).compareTo(
-        _normalizar(_texto(b['nombre'])),
-      );
+      return _normalizar(_texto(a['nombre']))
+          .compareTo(_normalizar(_texto(b['nombre'])));
     });
 
     return lista;
@@ -365,14 +309,13 @@ class _EditarEquipoState extends State<EditarEquipo> {
   // ABRIR FORMULARIO DE EDICIÓN
   // ==========================================
 
-  Future<void> abrirFormulario(
-      Map<String, dynamic> equipo,
-      ) async {
+  Future<void> abrirFormulario(Map<String, dynamic> equipo) async {
     final actualizado = await Navigator.push<bool>(
       context,
       MaterialPageRoute<bool>(
         builder: (context) => FormularioEditarEquipo(
           equipo: equipo,
+          puedeAdministrar: widget.puedeAdministrar,
         ),
       ),
     );
@@ -385,13 +328,15 @@ class _EditarEquipoState extends State<EditarEquipo> {
       if (!mounted) return;
 
       final eliminado = !equipos.any(
-            (e) => _texto(e['id']) == _texto(equipo['id']),
+        (e) => _texto(e['id']) == _texto(equipo['id']),
       );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(eliminado
-              ? 'Equipo eliminado correctamente'
-              : 'Equipo actualizado correctamente'),
+          content: Text(
+            eliminado
+                ? 'Equipo eliminado correctamente'
+                : 'Equipo actualizado correctamente',
+          ),
           backgroundColor: ArenaColores.negro,
           behavior: SnackBarBehavior.floating,
         ),
@@ -406,11 +351,7 @@ class _EditarEquipoState extends State<EditarEquipo> {
   Widget crearEncabezado() {
     return Column(
       children: [
-        const Icon(
-          Icons.groups,
-          size: 55,
-          color: ArenaColores.dorado,
-        ),
+        const Icon(Icons.groups, size: 55, color: ArenaColores.dorado),
         const SizedBox(height: 12),
         const ArenaTextoMetalico(
           texto: 'EQUIPOS REGISTRADOS',
@@ -419,26 +360,17 @@ class _EditarEquipoState extends State<EditarEquipo> {
         ),
         const SizedBox(height: 12),
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 12,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
             color: const Color(0xD91B0505),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: const Color(0x80FFD36B),
-            ),
+            border: Border.all(color: const Color(0x80FFD36B)),
           ),
           child: const Text(
             'Selecciona un torneo, una categoría '
-                'y el equipo que deseas modificar.',
+            'y el equipo que deseas modificar.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              height: 1.4,
-            ),
+            style: TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
           ),
         ),
       ],
@@ -450,13 +382,9 @@ class _EditarEquipoState extends State<EditarEquipo> {
   // ==========================================
 
   Widget crearFiltros() {
-    final torneos = _obtenerTorneos(
-      categorias,
-      equipos,
-    );
+    final torneos = _obtenerTorneos(categorias, equipos);
 
-    final categoriasDisponibles =
-    _obtenerCategorias(
+    final categoriasDisponibles = _obtenerCategorias(
       torneoSeleccionado,
       categorias,
       equipos,
@@ -468,10 +396,7 @@ class _EditarEquipoState extends State<EditarEquipo> {
         children: [
           const Row(
             children: [
-              Icon(
-                Icons.filter_list,
-                color: ArenaColores.rojo,
-              ),
+              Icon(Icons.filter_list, color: ArenaColores.rojo),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -512,31 +437,27 @@ class _EditarEquipoState extends State<EditarEquipo> {
               );
 
               final selectorDeCategoria = _selector(
-                key: ValueKey(
-                  'filtro_${torneoSeleccionado ?? "ninguno"}',
-                ),
+                key: ValueKey('filtro_${torneoSeleccionado ?? "ninguno"}'),
                 titulo: 'CATEGORÍA *',
                 icono: Icons.groups_rounded,
                 ayuda: 'Selecciona categoría',
                 valor: categoriaSeleccionada,
-                opciones: categoriasDisponibles.map(
-                      (categoria) {
-                    return DropdownMenuItem<String>(
-                      value: categoria,
-                      child: Text(
-                        _etiqueta(categoria),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    );
-                  },
-                ).toList(),
+                opciones: categoriasDisponibles.map((categoria) {
+                  return DropdownMenuItem<String>(
+                    value: categoria,
+                    child: Text(
+                      _etiqueta(categoria),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                }).toList(),
                 onChanged: torneoSeleccionado == null
                     ? null
                     : (valor) {
-                  setState(() {
-                    categoriaSeleccionada = valor;
-                  });
-                },
+                        setState(() {
+                          categoriaSeleccionada = valor;
+                        });
+                      },
               );
 
               if (espacio.maxWidth >= 600) {
@@ -558,17 +479,12 @@ class _EditarEquipoState extends State<EditarEquipo> {
               );
             },
           ),
-          if (equipos.any(
-                (equipo) => !_tieneClasificacion(equipo),
-          )) ...[
+          if (equipos.any((equipo) => !_tieneClasificacion(equipo))) ...[
             const SizedBox(height: 13),
             const Text(
               'Los equipos antiguos sin categoría '
-                  'aparecen en SIN ASIGNAR.',
-              style: TextStyle(
-                color: Color(0xFF655C54),
-                fontSize: 12,
-              ),
+              'aparecen en SIN ASIGNAR.',
+              style: TextStyle(color: Color(0xFF655C54), fontSize: 12),
             ),
           ],
         ],
@@ -580,16 +496,12 @@ class _EditarEquipoState extends State<EditarEquipo> {
   // TARJETA DE EQUIPO
   // ==========================================
 
-  Widget crearTarjetaEquipo(
-      Map<String, dynamic> equipo,
-      ) {
-    final nombre =
-    _texto(equipo['nombre']).isEmpty
+  Widget crearTarjetaEquipo(Map<String, dynamic> equipo) {
+    final nombre = _texto(equipo['nombre']).isEmpty
         ? 'Sin nombre'
         : _texto(equipo['nombre']);
 
-    final jugadores =
-        (equipo['jugadores'] as List?) ?? [];
+    final jugadores = (equipo['jugadores'] as List?) ?? [];
 
     final torneo = _texto(equipo['torneo']);
     final categoria = _texto(equipo['categoria']);
@@ -600,9 +512,7 @@ class _EditarEquipoState extends State<EditarEquipo> {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(
-          color: Color(0xFFE4C5A6),
-        ),
+        side: const BorderSide(color: Color(0xFFE4C5A6)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(
@@ -615,15 +525,9 @@ class _EditarEquipoState extends State<EditarEquipo> {
           decoration: BoxDecoration(
             color: ArenaColores.negro,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: ArenaColores.dorado,
-            ),
+            border: Border.all(color: ArenaColores.dorado),
           ),
-          child: const Icon(
-            Icons.shield,
-            color: ArenaColores.dorado,
-            size: 27,
-          ),
+          child: const Icon(Icons.shield, color: ArenaColores.dorado, size: 27),
         ),
         title: Text(
           nombre,
@@ -639,20 +543,13 @@ class _EditarEquipoState extends State<EditarEquipo> {
           padding: const EdgeInsets.only(top: 5),
           child: Text(
             '${jugadores.length} de 20 jugadores\n'
-                '${torneo.isEmpty ? "Sin torneo" : torneo}'
-                ' · '
-                '${categoria.isEmpty ? "Sin categoría" : categoria}',
-            style: const TextStyle(
-              color: Color(0xFF655C54),
-              fontSize: 12,
-            ),
+            '${torneo.isEmpty ? "Sin torneo" : torneo}'
+            ' · '
+            '${categoria.isEmpty ? "Sin categoría" : categoria}',
+            style: const TextStyle(color: Color(0xFF655C54), fontSize: 12),
           ),
         ),
-        trailing: const Icon(
-          Icons.edit,
-          color: ArenaColores.rojo,
-          size: 25,
-        ),
+        trailing: const Icon(Icons.edit, color: ArenaColores.rojo, size: 25),
         onTap: () => abrirFormulario(equipo),
       ),
     );
@@ -671,10 +568,7 @@ class _EditarEquipoState extends State<EditarEquipo> {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.folder_open,
-                color: ArenaColores.rojo,
-              ),
+              const Icon(Icons.folder_open, color: ArenaColores.rojo),
               const SizedBox(width: 10),
               const Expanded(
                 child: Text(
@@ -703,17 +597,13 @@ class _EditarEquipoState extends State<EditarEquipo> {
               padding: EdgeInsets.symmetric(vertical: 22),
               child: Text(
                 'No hay equipos registrados '
-                    'en esta combinación.',
+                'en esta combinación.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: ArenaColores.negro,
-                  fontSize: 14,
-                ),
+                style: TextStyle(color: ArenaColores.negro, fontSize: 14),
               ),
             )
           else
-            for (final equipo in lista)
-              crearTarjetaEquipo(equipo),
+            for (final equipo in lista) crearTarjetaEquipo(equipo),
         ],
       ),
     );
@@ -726,9 +616,7 @@ class _EditarEquipoState extends State<EditarEquipo> {
   Widget crearContenido() {
     if (cargando) {
       return const Center(
-        child: CircularProgressIndicator(
-          color: ArenaColores.dorado,
-        ),
+        child: CircularProgressIndicator(color: ArenaColores.dorado),
       );
     }
 
@@ -740,10 +628,7 @@ class _EditarEquipoState extends State<EditarEquipo> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  error!,
-                  textAlign: TextAlign.center,
-                ),
+                Text(error!, textAlign: TextAlign.center),
                 const SizedBox(height: 12),
                 ElevatedButton.icon(
                   onPressed: cargarDatos,
@@ -759,9 +644,7 @@ class _EditarEquipoState extends State<EditarEquipo> {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: 1050,
-        ),
+        constraints: const BoxConstraints(maxWidth: 1050),
         child: ListView(
           padding: const EdgeInsets.all(18),
           children: [
@@ -785,14 +668,14 @@ class _EditarEquipoState extends State<EditarEquipo> {
                 ),
               )
             else if (categoriaSeleccionada == null)
-                const ArenaPanel(
-                  child: Text(
-                    'Ahora selecciona una categoría.',
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              else
-                crearListaEquipos(),
+              const ArenaPanel(
+                child: Text(
+                  'Ahora selecciona una categoría.',
+                  textAlign: TextAlign.center,
+                ),
+              )
+            else
+              crearListaEquipos(),
             const SizedBox(height: 35),
           ],
         ),
@@ -803,12 +686,8 @@ class _EditarEquipoState extends State<EditarEquipo> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ArenaBarraSuperior(
-        titulo: 'EDITAR EQUIPO',
-      ),
-      body: ArenaFondo(
-        child: crearContenido(),
-      ),
+      appBar: const ArenaBarraSuperior(titulo: 'EDITAR EQUIPO'),
+      body: ArenaFondo(child: crearContenido()),
     );
   }
 }
@@ -819,19 +698,19 @@ class _EditarEquipoState extends State<EditarEquipo> {
 
 class FormularioEditarEquipo extends StatefulWidget {
   final Map<String, dynamic> equipo;
+  final bool puedeAdministrar;
 
   const FormularioEditarEquipo({
     super.key,
     required this.equipo,
+    this.puedeAdministrar = false,
   });
 
   @override
-  State<FormularioEditarEquipo> createState() =>
-      _FormularioEditarEquipoState();
+  State<FormularioEditarEquipo> createState() => _FormularioEditarEquipoState();
 }
 
-class _FormularioEditarEquipoState
-    extends State<FormularioEditarEquipo> {
+class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
   static const int maxJugadores = 20;
 
   late final TextEditingController nombreEquipo;
@@ -853,33 +732,20 @@ class _FormularioEditarEquipoState
   void initState() {
     super.initState();
 
-    nombreEquipo = TextEditingController(
-      text: _texto(widget.equipo['nombre']),
-    );
+    nombreEquipo = TextEditingController(text: _texto(widget.equipo['nombre']));
 
-    numeros = List.generate(
-      maxJugadores,
-          (_) => TextEditingController(),
-    );
+    numeros = List.generate(maxJugadores, (_) => TextEditingController());
 
-    nombres = List.generate(
-      maxJugadores,
-          (_) => TextEditingController(),
-    );
+    nombres = List.generate(maxJugadores, (_) => TextEditingController());
 
-    final jugadores =
-        (widget.equipo['jugadores'] as List?) ?? [];
+    final jugadores = (widget.equipo['jugadores'] as List?) ?? [];
 
-    for (int i = 0;
-    i < jugadores.length && i < maxJugadores;
-    i++) {
+    for (int i = 0; i < jugadores.length && i < maxJugadores; i++) {
       final jugador = jugadores[i] as Map;
 
-      numeros[i].text =
-          _texto(jugador['numero']);
+      numeros[i].text = _texto(jugador['numero']);
 
-      nombres[i].text =
-          _texto(jugador['nombre']);
+      nombres[i].text = _texto(jugador['nombre']);
     }
 
     cargarCategorias();
@@ -900,19 +766,15 @@ class _FormularioEditarEquipoState
     try {
       final prefs = SharedPreferencesAsync();
 
-      final datos =
-      await prefs.getString(_claveCategorias);
+      final datos = await prefs.getString(_claveCategorias);
 
       final registros = _leerRegistros(datos);
 
-      final torneoActual =
-      _texto(widget.equipo['torneo']);
+      final torneoActual = _texto(widget.equipo['torneo']);
 
-      final categoriaActual =
-      _texto(widget.equipo['categoria']);
+      final categoriaActual = _texto(widget.equipo['categoria']);
 
-      final idActual =
-      _texto(widget.equipo['categoriaId']);
+      final idActual = _texto(widget.equipo['categoriaId']);
 
       String? torneoEncontrado;
       String? categoriaEncontrada;
@@ -920,8 +782,7 @@ class _FormularioEditarEquipoState
       for (final registro in registros) {
         final torneo = _texto(registro['torneo']);
 
-        if (_normalizar(torneo) ==
-            _normalizar(torneoActual)) {
+        if (_normalizar(torneo) == _normalizar(torneoActual)) {
           torneoEncontrado = torneo;
           break;
         }
@@ -930,21 +791,17 @@ class _FormularioEditarEquipoState
       if (torneoEncontrado != null) {
         for (final registro in registros) {
           final torneo = _texto(registro['torneo']);
-          final categoria =
-          _texto(registro['categoria']);
+          final categoria = _texto(registro['categoria']);
           final id = _texto(registro['id']);
 
-          if (_normalizar(torneo) !=
-              _normalizar(torneoEncontrado)) {
+          if (_normalizar(torneo) != _normalizar(torneoEncontrado)) {
             continue;
           }
 
-          final coincideId =
-              idActual.isNotEmpty && id == idActual;
+          final coincideId = idActual.isNotEmpty && id == idActual;
 
           final coincideNombre =
-              _normalizar(categoria) ==
-                  _normalizar(categoriaActual);
+              _normalizar(categoria) == _normalizar(categoriaActual);
 
           if (coincideId || coincideNombre) {
             categoriaEncontrada = id;
@@ -968,8 +825,7 @@ class _FormularioEditarEquipoState
 
       setState(() {
         cargandoCategorias = false;
-        errorCategorias =
-        'No se pudieron cargar las categorías: $e';
+        errorCategorias = 'No se pudieron cargar las categorías: $e';
       });
     }
   }
@@ -995,6 +851,7 @@ class _FormularioEditarEquipoState
   // ==========================================
 
   void cambiarTorneo(String? valor) {
+    if (!widget.puedeAdministrar) return;
     setState(() {
       torneoSeleccionado = valor;
       categoriaIdSeleccionada = null;
@@ -1009,21 +866,14 @@ class _FormularioEditarEquipoState
   List<Map<String, dynamic>> get categoriasDelTorneo {
     if (torneoSeleccionado == null) return [];
 
-    final lista = categoriasRegistradas.where(
-          (registro) {
-        return _normalizar(
-          _texto(registro['torneo']),
-        ) ==
-            _normalizar(torneoSeleccionado!);
-      },
-    ).toList();
+    final lista = categoriasRegistradas.where((registro) {
+      return _normalizar(_texto(registro['torneo'])) ==
+          _normalizar(torneoSeleccionado!);
+    }).toList();
 
     lista.sort((a, b) {
-      return _normalizar(
-        _texto(a['categoria']),
-      ).compareTo(
-        _normalizar(_texto(b['categoria'])),
-      );
+      return _normalizar(_texto(a['categoria']))
+          .compareTo(_normalizar(_texto(b['categoria'])));
     });
 
     return lista;
@@ -1034,10 +884,7 @@ class _FormularioEditarEquipoState
   // ==========================================
 
   Widget crearSelectoresEdicion() {
-    final torneos = _obtenerTorneos(
-      categoriasRegistradas,
-      [],
-    );
+    final torneos = _obtenerTorneos(categoriasRegistradas, []);
 
     final selectorTorneo = _selector(
       titulo: 'TORNEO',
@@ -1047,21 +894,16 @@ class _FormularioEditarEquipoState
       opciones: torneos.map((torneo) {
         return DropdownMenuItem<String>(
           value: torneo,
-          child: Text(
-            torneo,
-            overflow: TextOverflow.ellipsis,
-          ),
+          child: Text(torneo, overflow: TextOverflow.ellipsis),
         );
       }).toList(),
-      onChanged: cargandoCategorias || guardando
+      onChanged: !widget.puedeAdministrar || cargandoCategorias || guardando
           ? null
           : cambiarTorneo,
     );
 
     final selectorCategoria = _selector(
-      key: ValueKey(
-        'editar_categoria_${torneoSeleccionado ?? "ninguno"}',
-      ),
+      key: ValueKey('editar_categoria_${torneoSeleccionado ?? "ninguno"}'),
       titulo: 'CATEGORÍA',
       icono: Icons.groups_rounded,
       ayuda: 'Selecciona categoría',
@@ -1075,16 +917,18 @@ class _FormularioEditarEquipoState
           ),
         );
       }).toList(),
-      onChanged: cargandoCategorias ||
-          guardando ||
-          torneoSeleccionado == null
+      onChanged:
+          !widget.puedeAdministrar ||
+              cargandoCategorias ||
+              guardando ||
+              torneoSeleccionado == null
           ? null
           : (valor) {
-        setState(() {
-          categoriaIdSeleccionada = valor;
-          clasificacionModificada = true;
-        });
-      },
+              setState(() {
+                categoriaIdSeleccionada = valor;
+                clasificacionModificada = true;
+              });
+            },
     );
 
     return Column(
@@ -1112,14 +956,11 @@ class _FormularioEditarEquipoState
           },
         ),
         const SizedBox(height: 10),
-        const Text(
-          'Puedes conservar el torneo y la categoría '
-              'actuales. Solo cambia estos campos si lo '
-              'necesitas.',
-          style: TextStyle(
-            color: Color(0xFF655C54),
-            fontSize: 12,
-          ),
+        Text(
+          widget.puedeAdministrar
+              ? 'Puedes conservar el torneo y la categoría actuales. Solo cambia estos campos si lo necesitas.'
+              : 'Solo el administrador puede cambiar el torneo o la categoría.',
+          style: const TextStyle(color: Color(0xFF655C54), fontSize: 12),
         ),
       ],
     );
@@ -1137,50 +978,37 @@ class _FormularioEditarEquipoState
       final numeroTexto = numeros[i].text.trim();
       final nombreTexto = nombres[i].text.trim();
 
-      if (numeroTexto.isEmpty &&
-          nombreTexto.isEmpty) {
+      if (numeroTexto.isEmpty && nombreTexto.isEmpty) {
         continue;
       }
 
-      if (numeroTexto.isEmpty ||
-          nombreTexto.isEmpty) {
-        mostrarMensaje(
-          'Completa los datos del jugador ${i + 1}',
-        );
+      if (numeroTexto.isEmpty || nombreTexto.isEmpty) {
+        mostrarMensaje('Completa los datos del jugador ${i + 1}');
         return null;
       }
 
       final numero = int.tryParse(numeroTexto);
 
-      if (numero == null ||
-          numero < 1 ||
-          numero > 99) {
+      if (numero == null || numero < 1 || numero > 99) {
         mostrarMensaje(
           'El número del jugador ${i + 1} '
-              'debe estar entre 1 y 99',
+          'debe estar entre 1 y 99',
         );
         return null;
       }
 
       if (usados.contains(numero)) {
-        mostrarMensaje(
-          'El número $numero está repetido',
-        );
+        mostrarMensaje('El número $numero está repetido');
         return null;
       }
 
       usados.add(numero);
 
-      jugadores.add({
-        'numero': numero,
-        'nombre': nombreTexto,
-      });
+      jugadores.add({'numero': numero, 'nombre': nombreTexto});
     }
 
     if (jugadores.isEmpty) {
-      mostrarMensaje(
-        'El equipo debe tener al menos un jugador',
-      );
+      mostrarMensaje('El equipo debe tener al menos un jugador');
       return null;
     }
 
@@ -1193,6 +1021,10 @@ class _FormularioEditarEquipoState
 
   Future<void> guardarCambios() async {
     if (guardando || cargandoCategorias) return;
+    if (clasificacionModificada && !widget.puedeAdministrar) {
+      await PermisosArena.aviso(context);
+      return;
+    }
 
     final nombre = nombreEquipo.text.trim();
 
@@ -1206,11 +1038,10 @@ class _FormularioEditarEquipoState
     if (jugadores == null) return;
 
     if (clasificacionModificada &&
-        (torneoSeleccionado == null ||
-            categoriaIdSeleccionada == null)) {
+        (torneoSeleccionado == null || categoriaIdSeleccionada == null)) {
       mostrarMensaje(
         'Selecciona el torneo y la categoría '
-            'para completar el cambio.',
+        'para completar el cambio.',
       );
       return;
     }
@@ -1224,29 +1055,22 @@ class _FormularioEditarEquipoState
 
       final equipos = await AlmacenTablas.cargarEquipos();
 
-      final idActual =
-      _texto(widget.equipo['id']);
+      final idActual = _texto(widget.equipo['id']);
 
       final indice = equipos.indexWhere(
-            (equipo) =>
-        _texto(equipo['id']) == idActual,
+        (equipo) => _texto(equipo['id']) == idActual,
       );
 
       if (indice == -1) {
-        mostrarMensaje(
-          'No se encontró el equipo para editar',
-        );
+        mostrarMensaje('No se encontró el equipo para editar');
         return;
       }
 
-      String torneoFinal =
-      _texto(equipos[indice]['torneo']);
+      String torneoFinal = _texto(equipos[indice]['torneo']);
 
-      String categoriaFinal =
-      _texto(equipos[indice]['categoria']);
+      String categoriaFinal = _texto(equipos[indice]['categoria']);
 
-      String categoriaIdFinal =
-      _texto(equipos[indice]['categoriaId']);
+      String categoriaIdFinal = _texto(equipos[indice]['categoriaId']);
 
       // Solo actualizar el torneo y la categoría
       // si el usuario decidió modificarlos.
@@ -1258,8 +1082,7 @@ class _FormularioEditarEquipoState
         Map<String, dynamic>? seleccion;
 
         for (final registro in registros) {
-          if (_texto(registro['id']) ==
-              categoriaIdSeleccionada &&
+          if (_texto(registro['id']) == categoriaIdSeleccionada &&
               _normalizar(_texto(registro['torneo'])) ==
                   _normalizar(torneoSeleccionado!)) {
             seleccion = registro;
@@ -1270,7 +1093,7 @@ class _FormularioEditarEquipoState
         if (seleccion == null) {
           mostrarMensaje(
             'La categoría seleccionada '
-                'ya no está disponible.',
+            'ya no está disponible.',
           );
           return;
         }
@@ -1287,10 +1110,8 @@ class _FormularioEditarEquipoState
           return false;
         }
 
-        return _normalizar(_texto(equipo['nombre'])) ==
-            _normalizar(nombre) &&
-            _normalizar(_texto(equipo['torneo'])) ==
-                _normalizar(torneoFinal) &&
+        return _normalizar(_texto(equipo['nombre'])) == _normalizar(nombre) &&
+            _normalizar(_texto(equipo['torneo'])) == _normalizar(torneoFinal) &&
             _normalizar(_texto(equipo['categoria'])) ==
                 _normalizar(categoriaFinal);
       });
@@ -1298,7 +1119,7 @@ class _FormularioEditarEquipoState
       if (repetido) {
         mostrarMensaje(
           'Ya existe un equipo con ese nombre '
-              'en el mismo torneo y categoría.',
+          'en el mismo torneo y categoría.',
         );
         return;
       }
@@ -1317,15 +1138,17 @@ class _FormularioEditarEquipoState
       }
 
       final anterior = equipos[indice];
-      final cambioReal = _normalizar(_texto(anterior['torneo'])) !=
-          _normalizar(_texto(actualizado['torneo'])) ||
+      final cambioReal =
+          _normalizar(_texto(anterior['torneo'])) !=
+              _normalizar(_texto(actualizado['torneo'])) ||
           _normalizar(_texto(anterior['categoria'])) !=
               _normalizar(_texto(actualizado['categoria']));
       if (cambioReal) {
         if (!mounted) return;
         final confirmar = await confirmarOperacion(
           titulo: 'CAMBIAR CLASIFICACIÓN',
-          mensaje: 'El equipo ${anterior['nombre']} pasará a '
+          mensaje:
+              'El equipo ${anterior['nombre']} pasará a '
               '$torneoFinal · $categoriaFinal con estadísticas en cero. '
               'No recuperará sus puntos anteriores si vuelve a la categoría. '
               'Los puntos de sus rivales y las cédulas guardadas se conservan.',
@@ -1339,9 +1162,7 @@ class _FormularioEditarEquipoState
 
       Navigator.pop(context, true);
     } catch (e) {
-      mostrarMensaje(
-        'No se pudo actualizar el equipo: $e',
-      );
+      mostrarMensaje('No se pudo actualizar el equipo: $e');
     } finally {
       if (mounted) {
         setState(() {
@@ -1370,13 +1191,24 @@ class _FormularioEditarEquipoState
           borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: ArenaColores.dorado),
         ),
-        icon: Icon(eliminar ? Icons.delete_outline : Icons.swap_horiz,
-            color: ArenaColores.dorado, size: 38),
-        title: Text(titulo, textAlign: TextAlign.center,
-            style: const TextStyle(color: ArenaColores.dorado,
-                fontWeight: FontWeight.w900, fontSize: 19)),
-        content: Text(mensaje, style: const TextStyle(color: Colors.white,
-            height: 1.4)),
+        icon: Icon(
+          eliminar ? Icons.delete_outline : Icons.swap_horiz,
+          color: ArenaColores.dorado,
+          size: 38,
+        ),
+        title: Text(
+          titulo,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: ArenaColores.dorado,
+            fontWeight: FontWeight.w900,
+            fontSize: 19,
+          ),
+        ),
+        content: Text(
+          mensaje,
+          style: const TextStyle(color: Colors.white, height: 1.4),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogo, false),
@@ -1386,7 +1218,9 @@ class _FormularioEditarEquipoState
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogo, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: eliminar ? const Color(0xFF8C2024) : ArenaColores.dorado,
+              backgroundColor: eliminar
+                  ? const Color(0xFF8C2024)
+                  : ArenaColores.dorado,
               foregroundColor: eliminar ? Colors.white : ArenaColores.negro,
             ),
             child: Text(accion),
@@ -1399,11 +1233,16 @@ class _FormularioEditarEquipoState
 
   Future<void> eliminarEquipoDefinitivamente() async {
     if (guardando) return;
+    if (!widget.puedeAdministrar) {
+      await PermisosArena.aviso(context);
+      return;
+    }
     setState(() => guardando = true);
     try {
       final confirmar = await confirmarOperacion(
         titulo: 'ELIMINAR EQUIPO',
-        mensaje: 'Se eliminará definitivamente ${_texto(widget.equipo['nombre'])}, '
+        mensaje:
+            'Se eliminará definitivamente ${_texto(widget.equipo['nombre'])}, '
             'su plantilla y sus estadísticas. Esta acción no se puede deshacer. '
             'Se conservan las cédulas y los puntos de sus antiguos rivales.',
         accion: 'ELIMINAR',
@@ -1431,9 +1270,7 @@ class _FormularioEditarEquipoState
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(
-          color: Color(0xFFE4C5A6),
-        ),
+        side: const BorderSide(color: Color(0xFFE4C5A6)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -1470,11 +1307,9 @@ class _FormularioEditarEquipoState
                     decoration: InputDecoration(
                       labelText: 'N.º',
                       filled: true,
-                      fillColor:
-                      const Color(0xFFF8F7F5),
+                      fillColor: const Color(0xFFF8F7F5),
                       border: OutlineInputBorder(
-                        borderRadius:
-                        BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(9),
                       ),
                     ),
                   ),
@@ -1483,16 +1318,13 @@ class _FormularioEditarEquipoState
                 Expanded(
                   child: TextField(
                     controller: nombres[indice],
-                    textCapitalization:
-                    TextCapitalization.words,
+                    textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(
                       labelText: 'Nombre del jugador',
                       filled: true,
-                      fillColor:
-                      const Color(0xFFF8F7F5),
+                      fillColor: const Color(0xFFF8F7F5),
                       border: OutlineInputBorder(
-                        borderRadius:
-                        BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(9),
                       ),
                     ),
                   ),
@@ -1512,11 +1344,7 @@ class _FormularioEditarEquipoState
   Widget crearEncabezado() {
     return Column(
       children: [
-        const Icon(
-          Icons.edit,
-          color: ArenaColores.dorado,
-          size: 55,
-        ),
+        const Icon(Icons.edit, color: ArenaColores.dorado, size: 55),
         const SizedBox(height: 12),
         const ArenaTextoMetalico(
           texto: 'EDITAR PLANTILLA',
@@ -1525,27 +1353,18 @@ class _FormularioEditarEquipoState
         ),
         const SizedBox(height: 12),
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 12,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
             color: const Color(0xD91B0505),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: const Color(0x80FFD36B),
-            ),
+            border: Border.all(color: const Color(0x80FFD36B)),
           ),
           child: const Text(
             'Modifica el nombre o los jugadores. '
-                'También puedes cambiar el torneo '
-                'y la categoría si lo necesitas.',
+            'También puedes cambiar el torneo '
+            'y la categoría si lo necesitas.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              height: 1.4,
-            ),
+            style: TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
           ),
         ),
       ],
@@ -1557,11 +1376,9 @@ class _FormularioEditarEquipoState
   // ==========================================
 
   Widget crearFormulario() {
-    final torneoOriginal =
-    _texto(widget.equipo['torneo']);
+    final torneoOriginal = _texto(widget.equipo['torneo']);
 
-    final categoriaOriginal =
-    _texto(widget.equipo['categoria']);
+    final categoriaOriginal = _texto(widget.equipo['categoria']);
 
     return ArenaPanel(
       child: Column(
@@ -1569,10 +1386,7 @@ class _FormularioEditarEquipoState
         children: [
           const Row(
             children: [
-              Icon(
-                Icons.shield,
-                color: ArenaColores.rojo,
-              ),
+              Icon(Icons.shield, color: ArenaColores.rojo),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1591,19 +1405,14 @@ class _FormularioEditarEquipoState
 
           TextField(
             controller: nombreEquipo,
-            textCapitalization:
-            TextCapitalization.words,
+            textCapitalization: TextCapitalization.words,
             decoration: InputDecoration(
               labelText: 'Nombre del equipo',
-              prefixIcon: const Icon(
-                Icons.shield,
-                color: ArenaColores.rojo,
-              ),
+              prefixIcon: const Icon(Icons.shield, color: ArenaColores.rojo),
               filled: true,
               fillColor: Colors.white,
               border: OutlineInputBorder(
-                borderRadius:
-                BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
@@ -1612,10 +1421,7 @@ class _FormularioEditarEquipoState
 
           const Row(
             children: [
-              Icon(
-                Icons.emoji_events,
-                color: ArenaColores.rojo,
-              ),
+              Icon(Icons.emoji_events, color: ArenaColores.rojo),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1635,18 +1441,14 @@ class _FormularioEditarEquipoState
 
           if (cargandoCategorias)
             const Center(
-              child: CircularProgressIndicator(
-                color: ArenaColores.rojo,
-              ),
+              child: CircularProgressIndicator(color: ArenaColores.rojo),
             )
           else if (errorCategorias != null)
             Column(
               children: [
                 Text(
                   errorCategorias!,
-                  style: const TextStyle(
-                    color: ArenaColores.rojo,
-                  ),
+                  style: const TextStyle(color: ArenaColores.rojo),
                 ),
                 TextButton.icon(
                   onPressed: cargarCategorias,
@@ -1661,35 +1463,26 @@ class _FormularioEditarEquipoState
           const SizedBox(height: 12),
 
           if (!clasificacionModificada &&
-              (torneoSeleccionado == null ||
-                  categoriaIdSeleccionada == null))
+              (torneoSeleccionado == null || categoriaIdSeleccionada == null))
             Text(
               'Clasificación actual: '
-                  '${torneoOriginal.isEmpty ? "Sin torneo" : torneoOriginal}'
-                  ' · '
-                  '${categoriaOriginal.isEmpty ? "Sin categoría" : categoriaOriginal}'
-                  '. Puedes conservarla o asignar '
-                  'una categoría registrada.',
-              style: const TextStyle(
-                color: Color(0xFF655C54),
-                fontSize: 12,
-              ),
+              '${torneoOriginal.isEmpty ? "Sin torneo" : torneoOriginal}'
+              ' · '
+              '${categoriaOriginal.isEmpty ? "Sin categoría" : categoriaOriginal}'
+              '. Puedes conservarla o asignar '
+              'una categoría registrada.',
+              style: const TextStyle(color: Color(0xFF655C54), fontSize: 12),
             ),
 
           const SizedBox(height: 20),
 
-          const Divider(
-            color: Color(0xFFD9B48F),
-          ),
+          const Divider(color: Color(0xFFD9B48F)),
 
           const SizedBox(height: 14),
 
           const Row(
             children: [
-              Icon(
-                Icons.groups,
-                color: ArenaColores.rojo,
-              ),
+              Icon(Icons.groups, color: ArenaColores.rojo),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1712,30 +1505,21 @@ class _FormularioEditarEquipoState
               if (espacio.maxWidth < 700) {
                 return Column(
                   children: [
-                    for (int i = 0;
-                    i < maxJugadores;
-                    i++)
-                      crearCampoJugador(i),
+                    for (int i = 0; i < maxJugadores; i++) crearCampoJugador(i),
                   ],
                 );
               }
 
               const separacion = 14.0;
 
-              final anchoTarjeta =
-                  (espacio.maxWidth - separacion) / 2;
+              final anchoTarjeta = (espacio.maxWidth - separacion) / 2;
 
               return Wrap(
                 spacing: separacion,
                 runSpacing: 4,
                 children: [
-                  for (int i = 0;
-                  i < maxJugadores;
-                  i++)
-                    SizedBox(
-                      width: anchoTarjeta,
-                      child: crearCampoJugador(i),
-                    ),
+                  for (int i = 0; i < maxJugadores; i++)
+                    SizedBox(width: anchoTarjeta, child: crearCampoJugador(i)),
                 ],
               );
             },
@@ -1746,23 +1530,17 @@ class _FormularioEditarEquipoState
           SizedBox(
             height: 58,
             child: ElevatedButton.icon(
-              onPressed:
-              guardando || cargandoCategorias
+              onPressed: guardando || cargandoCategorias
                   ? null
                   : guardarCambios,
               style: ElevatedButton.styleFrom(
-                backgroundColor:
-                ArenaColores.negro,
-                foregroundColor:
-                ArenaColores.dorado,
-                disabledBackgroundColor:
-                Colors.grey,
+                backgroundColor: ArenaColores.negro,
+                foregroundColor: ArenaColores.dorado,
+                disabledBackgroundColor: Colors.grey,
                 elevation: 5,
-                shadowColor:
-                ArenaColores.rojo,
+                shadowColor: ArenaColores.rojo,
                 shape: RoundedRectangleBorder(
-                  borderRadius:
-                  BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(12),
                   side: const BorderSide(
                     color: ArenaColores.dorado,
                     width: 1.5,
@@ -1770,15 +1548,11 @@ class _FormularioEditarEquipoState
                 ),
               ),
               icon: Icon(
-                guardando
-                    ? Icons.hourglass_top
-                    : Icons.save,
+                guardando ? Icons.hourglass_top : Icons.save,
                 size: 24,
               ),
               label: Text(
-                guardando
-                    ? 'GUARDANDO...'
-                    : 'GUARDAR CAMBIOS',
+                guardando ? 'GUARDANDO...' : 'GUARDAR CAMBIOS',
                 style: const TextStyle(
                   fontWeight: FontWeight.w900,
                   fontSize: 16,
@@ -1793,12 +1567,16 @@ class _FormularioEditarEquipoState
             child: OutlinedButton.icon(
               onPressed: guardando ? null : eliminarEquipoDefinitivamente,
               icon: const Icon(Icons.delete_outline),
-              label: const Text('ELIMINAR EQUIPO',
-                  style: TextStyle(fontWeight: FontWeight.w900)),
+              label: const Text(
+                'ELIMINAR EQUIPO',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: ArenaColores.rojo,
                 side: const BorderSide(color: ArenaColores.rojo, width: 1.4),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ),
@@ -1833,15 +1611,11 @@ class _FormularioEditarEquipoState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ArenaBarraSuperior(
-        titulo: 'MODIFICAR EQUIPO',
-      ),
+      appBar: const ArenaBarraSuperior(titulo: 'MODIFICAR EQUIPO'),
       body: ArenaFondo(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: 1050,
-            ),
+            constraints: const BoxConstraints(maxWidth: 1050),
             child: ListView(
               padding: const EdgeInsets.all(18),
               children: [

@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'inicio_sesion.dart';
+import 'permisos_arena.dart';
 
 import 'firebase_options.dart';
 
@@ -39,7 +40,9 @@ class CedulaFutbolApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
         useMaterial3: true,
       ),
-      home: const ControlSesion(pantallaPrincipal: PantallaPrincipal()),
+      home: ControlSesion(
+        pantallaPrincipal: (rol) => PantallaPrincipal(rol: rol),
+      ),
     );
   }
 }
@@ -49,7 +52,9 @@ class CedulaFutbolApp extends StatelessWidget {
 // ==========================================
 
 class PantallaPrincipal extends StatelessWidget {
-  const PantallaPrincipal({super.key});
+  const PantallaPrincipal({super.key, required this.rol});
+
+  final RolArena rol;
 
   static const String fondoInicio = 'assets/ui/fondo_inicio.png';
 
@@ -113,6 +118,25 @@ class PantallaPrincipal extends StatelessWidget {
   // ==========================================
 
   Future<void> abrirPantalla(BuildContext context, String opcion) async {
+    const exclusivas = {'AGREGAR CATEGORÍA', 'HISTORIAL', 'ESTADISTICAS'};
+    if (exclusivas.contains(opcion)) {
+      if (rol != RolArena.administrador) {
+        await PermisosArena.aviso(context);
+        return;
+      }
+      try {
+        await PermisosArena.exigirAdministrador();
+      } catch (_) {
+        if (context.mounted) {
+          await PermisosArena.aviso(
+            context,
+            texto: 'No se pudo confirmar tu permiso. Revisa la conexión o contacta con el administrador.',
+          );
+        }
+        return;
+      }
+      if (!context.mounted) return;
+    }
     if (opcion == 'AGREGAR EQUIPO') {
       await Navigator.push<void>(
         context,
@@ -126,7 +150,10 @@ class PantallaPrincipal extends StatelessWidget {
     } else if (opcion == 'EDITAR EQUIPO') {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute<void>(builder: (context) => const EditarEquipo()),
+        MaterialPageRoute<void>(
+          builder: (context) =>
+              EditarEquipo(puedeAdministrar: rol == RolArena.administrador),
+        ),
       );
     } else if (opcion == 'EQUIPOS GUARDADOS') {
       await Navigator.push<void>(
