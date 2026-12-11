@@ -5,7 +5,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'inicio_sesion.dart';
 import 'permisos_arena.dart';
 
-import 'firebase_options.dart';
+import 'firebase_options_produccion.dart' as produccion;
+import 'ambiente_resultados_firebase.dart';
+import 'modo_catalogo_firebase.dart';
 
 import 'agregar_equipo.dart';
 import 'agregar_categoria.dart';
@@ -22,9 +24,22 @@ import 'tablas.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (!AmbienteResultadosFirebase.produccion ||
+      const bool.fromEnvironment('ARENA_PILOTO')) {
+    throw StateError('Configuración de producción requerida.');
+  }
 
-  debugPrint('Firebase inicializado: ${Firebase.app().options.projectId}');
+  final opciones = produccion.DefaultFirebaseOptions.currentPlatform;
+  if (opciones.projectId != 'arena-moustache-produccion') {
+    throw StateError('Configuración de Firebase incorrecta.');
+  }
+
+  await Firebase.initializeApp(options: opciones);
+  if (Firebase.app().options.projectId != 'arena-moustache-produccion') {
+    throw StateError('La conexión no corresponde a producción.');
+  }
+
+  ModoCatalogoFirebase.activo = true;
   runApp(const CedulaFutbolApp());
 }
 
@@ -587,8 +602,7 @@ class PantallaPrincipal extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Text(
-                          'Cédula Fútbol 7 · '
-                          'Versión de desarrollo',
+                          'Cédula Fútbol 7',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Colors.white70,

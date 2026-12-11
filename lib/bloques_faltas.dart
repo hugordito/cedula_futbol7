@@ -1,5 +1,5 @@
-
 import 'package:material_ui/material_ui.dart';
+
 import 'arena_estilo.dart';
 
 class BloquesFaltas extends StatefulWidget {
@@ -9,13 +9,12 @@ class BloquesFaltas extends StatefulWidget {
   final List<Map<String, dynamic>> faltas;
   final List<Map<String, dynamic>> marcasVisuales;
 
-  final ValueChanged<List<Map<String, dynamic>>>
-  onFaltasActualizadas;
+  final ValueChanged<List<Map<String, dynamic>>> onFaltasActualizadas;
 
-  final ValueChanged<List<Map<String, dynamic>>>
-  onMarcasActualizadas;
+  final ValueChanged<List<Map<String, dynamic>>> onMarcasActualizadas;
 
   final bool soloLectura;
+  final String? Function(String lado, int numero)? bloqueoJugador;
 
   const BloquesFaltas({
     super.key,
@@ -26,35 +25,29 @@ class BloquesFaltas extends StatefulWidget {
     required this.onFaltasActualizadas,
     required this.onMarcasActualizadas,
     this.soloLectura = false,
+    this.bloqueoJugador,
   });
 
   @override
-  State<BloquesFaltas> createState() =>
-      _BloquesFaltasState();
+  State<BloquesFaltas> createState() => _BloquesFaltasState();
 }
 
 class _CambioFalta {
   final int? numero;
   final bool eliminar;
 
-  const _CambioFalta.guardar(this.numero)
-      : eliminar = false;
+  const _CambioFalta.guardar(this.numero) : eliminar = false;
 
-  const _CambioFalta.eliminar()
-      : numero = null,
-        eliminar = true;
+  const _CambioFalta.eliminar() : numero = null, eliminar = true;
 }
 
 class _BloquesFaltasState extends State<BloquesFaltas> {
   static const int casillasPorBloque = 6;
 
-  static const String imagenAlerta =
-      'assets/alertas/sexta_falta.png';
+  static const String imagenAlerta = 'assets/alertas/sexta_falta.png';
 
   Map<String, dynamic>? equipo(String lado) {
-    return lado == 'local'
-        ? widget.equipoLocal
-        : widget.equipoVisitante;
+    return lado == 'local' ? widget.equipoLocal : widget.equipoVisitante;
   }
 
   List<Map<String, dynamic>> jugadores(String lado) {
@@ -64,17 +57,11 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
 
     return datos
         .whereType<Map>()
-        .map(
-          (item) => Map<String, dynamic>.from(item),
-    )
+        .map((item) => Map<String, dynamic>.from(item))
         .toList();
   }
 
-  Map<String, dynamic>? buscarFalta(
-      String lado,
-      int bloque,
-      int casilla,
-      ) {
+  Map<String, dynamic>? buscarFalta(String lado, int bloque, int casilla) {
     for (final item in widget.faltas) {
       if (item['lado'] == lado &&
           item['bloque'] == bloque &&
@@ -86,14 +73,10 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
     return null;
   }
 
-  bool tieneMarca(
-      String lado,
-      int bloque,
-      String columna,
-      ) {
+  bool tieneMarca(String lado, int bloque, String columna) {
     return widget.marcasVisuales.any(
-          (item) =>
-      item['lado'] == lado &&
+      (item) =>
+          item['lado'] == lado &&
           item['bloque'] == bloque &&
           item['columna'] == columna,
     );
@@ -104,29 +87,29 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
   // =========================================
 
   int contarFaltasBloque(
-      List<Map<String, dynamic>> lista,
-      String lado,
-      int bloque,
-      ) {
-    return lista.where((item) {
-      if (item['lado'] != lado ||
-          item['bloque'] != bloque) {
-        return false;
-      }
+    List<Map<String, dynamic>> lista,
+    String lado,
+    int bloque,
+  ) {
+    return lista
+        .where((item) {
+          if (item['lado'] != lado || item['bloque'] != bloque) {
+            return false;
+          }
 
-      final casilla = item['casilla'];
+          final casilla = item['casilla'];
 
-      if (casilla is! int ||
-          casilla < 1 ||
-          casilla > casillasPorBloque) {
-        return false;
-      }
+          if (casilla is! int || casilla < 1 || casilla > casillasPorBloque) {
+            return false;
+          }
 
-      return item['numero'] != null &&
-          item['numero'].toString().isNotEmpty;
-    }).map((item) {
-      return item['casilla'];
-    }).toSet().length;
+          return item['numero'] != null && item['numero'].toString().isNotEmpty;
+        })
+        .map((item) {
+          return item['casilla'];
+        })
+        .toSet()
+        .length;
   }
 
   // =========================================
@@ -142,8 +125,7 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
       context: context,
       barrierDismissible: false,
       builder: (dialogo) {
-        final alturaPantalla =
-            MediaQuery.sizeOf(dialogo).height;
+        final alturaPantalla = MediaQuery.sizeOf(dialogo).height;
 
         return Dialog(
           backgroundColor: ArenaColores.negro,
@@ -154,27 +136,19 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
           ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(
-              color: ArenaColores.dorado,
-              width: 2,
-            ),
+            side: const BorderSide(color: ArenaColores.dorado, width: 2),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 600,
-              ),
+              constraints: const BoxConstraints(maxWidth: 600),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Marco rojo alrededor de la imagen.
                   Container(
                     decoration: BoxDecoration(
-                      border: Border.all(
-                        color: ArenaColores.rojo,
-                        width: 1.5,
-                      ),
+                      border: Border.all(color: ArenaColores.rojo, width: 1.5),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     padding: const EdgeInsets.all(3),
@@ -182,10 +156,7 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
                       constraints: BoxConstraints(
                         maxHeight: alturaPantalla * 0.65,
                       ),
-                      child: Image.asset(
-                        imagenAlerta,
-                        fit: BoxFit.contain,
-                      ),
+                      child: Image.asset(imagenAlerta, fit: BoxFit.contain),
                     ),
                   ),
 
@@ -200,8 +171,7 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
                         Navigator.pop(dialogo);
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                        const Color(0xFF2D1B1D),
+                        backgroundColor: const Color(0xFF2D1B1D),
                         foregroundColor: ArenaColores.dorado,
                         elevation: 4,
                         shadowColor: Colors.black87,
@@ -236,32 +206,22 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
   // MARCAS VISUALES DE SHOOT OUT
   // =========================================
 
-  void alternarMarca(
-      String lado,
-      int bloque,
-      String columna,
-      ) {
+  void alternarMarca(String lado, int bloque, String columna) {
     if (widget.soloLectura) return;
 
     final nuevas = widget.marcasVisuales
-        .map(
-          (item) => Map<String, dynamic>.from(item),
-    )
+        .map((item) => Map<String, dynamic>.from(item))
         .toList();
 
     if (tieneMarca(lado, bloque, columna)) {
       nuevas.removeWhere(
-            (item) =>
-        item['lado'] == lado &&
+        (item) =>
+            item['lado'] == lado &&
             item['bloque'] == bloque &&
             item['columna'] == columna,
       );
     } else {
-      nuevas.add({
-        'lado': lado,
-        'bloque': bloque,
-        'columna': columna,
-      });
+      nuevas.add({'lado': lado, 'bloque': bloque, 'columna': columna});
     }
 
     // Estas X son únicamente visuales.
@@ -273,54 +233,40 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
   // REGISTRO MANUAL DE FALTAS
   // =========================================
 
-  Future<void> editarFalta(
-      String lado,
-      int bloque,
-      int casilla,
-      ) async {
+  Future<void> editarFalta(String lado, int bloque, int casilla) async {
     if (widget.soloLectura) return;
 
-    final anterior = buscarFalta(
-      lado,
-      bloque,
-      casilla,
-    );
+    final anterior = buscarFalta(lado, bloque, casilla);
 
     final controlador = TextEditingController(
       text: anterior?['numero']?.toString() ?? '',
     );
 
-    final plantilla = jugadores(lado);
+    final plantilla = jugadores(lado).where((j) {
+      final n = int.tryParse('${j['numero']}');
+      return n != null && widget.bloqueoJugador?.call(lado, n) == null;
+    }).toList();
 
     final resultado = await showDialog<_CambioFalta>(
       context: context,
       builder: (dialogo) {
         return AlertDialog(
-          title: Text(
-            'Falta $casilla · Bloque $bloque',
-          ),
+          title: Text('Falta $casilla · Bloque $bloque'),
           content: SizedBox(
             width: 340,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment:
-                CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    lado == 'local'
-                        ? 'EQUIPO LOCAL'
-                        : 'EQUIPO VISITANTE',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                    ),
+                    lado == 'local' ? 'EQUIPO LOCAL' : 'EQUIPO VISITANTE',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
 
                   const SizedBox(height: 16),
 
-                  const Text(
-                    'Seleccionar jugador registrado',
-                  ),
+                  const Text('Seleccionar jugador registrado'),
 
                   const SizedBox(height: 6),
 
@@ -331,41 +277,36 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
                         border: OutlineInputBorder(),
                       ),
                       hint: const Text('Elegir jugador'),
-                      items: plantilla.map((jugador) {
-                        final numero = int.tryParse(
-                          '${jugador['numero']}',
-                        );
+                      items: plantilla
+                          .map((jugador) {
+                            final numero = int.tryParse('${jugador['numero']}');
 
-                        if (numero == null) {
-                          return null;
-                        }
+                            if (numero == null) {
+                              return null;
+                            }
 
-                        return DropdownMenuItem<int>(
-                          value: numero,
-                          child: Text(
-                            '#$numero - ${jugador['nombre']}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        );
-                      }).whereType<
-                          DropdownMenuItem<int>>().toList(),
+                            return DropdownMenuItem<int>(
+                              value: numero,
+                              child: Text(
+                                '#$numero - ${jugador['nombre']}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          })
+                          .whereType<DropdownMenuItem<int>>()
+                          .toList(),
                       onChanged: (numero) {
                         if (numero != null) {
-                          controlador.text =
-                              numero.toString();
+                          controlador.text = numero.toString();
                         }
                       },
                     )
                   else
-                    const Text(
-                      'No hay jugadores registrados.',
-                    ),
+                    const Text('No hay jugadores registrados.'),
 
                   const SizedBox(height: 20),
 
-                  const Text(
-                    'O escribir número manualmente',
-                  ),
+                  const Text('O escribir número manualmente'),
 
                   const SizedBox(height: 8),
 
@@ -383,7 +324,7 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
 
                   const Text(
                     'Puedes escribir un número aunque '
-                        'no esté registrado en la plantilla.',
+                    'no esté registrado en la plantilla.',
                     style: TextStyle(fontSize: 12),
                   ),
                 ],
@@ -394,16 +335,11 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
             if (anterior != null)
               TextButton(
                 onPressed: () {
-                  Navigator.pop(
-                    dialogo,
-                    const _CambioFalta.eliminar(),
-                  );
+                  Navigator.pop(dialogo, const _CambioFalta.eliminar());
                 },
                 child: const Text(
                   'BORRAR FALTA',
-                  style: TextStyle(
-                    color: Colors.red,
-                  ),
+                  style: TextStyle(color: Colors.red),
                 ),
               ),
 
@@ -416,26 +352,33 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
 
             ElevatedButton(
               onPressed: () {
-                final numero = int.tryParse(
-                  controlador.text.trim(),
-                );
+                final numero = int.tryParse(controlador.text.trim());
 
                 if (numero == null || numero <= 0) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Escribe un número válido.',
-                      ),
-                    ),
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Escribe un número válido.')),
                   );
                   return;
                 }
 
-                Navigator.pop(
-                  dialogo,
-                  _CambioFalta.guardar(numero),
-                );
+                final bloqueo = widget.bloqueoJugador?.call(lado, numero);
+                if (bloqueo != null) {
+                  showDialog<void>(
+                    context: dialogo,
+                    builder: (aviso) => AlertDialog(
+                      title: const Text('JUGADOR SUSPENDIDO'),
+                      content: Text(bloqueo),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(aviso),
+                          child: const Text('ACEPTAR'),
+                        ),
+                      ],
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogo, _CambioFalta.guardar(numero));
               },
               child: const Text('GUARDAR'),
             ),
@@ -447,24 +390,26 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
     controlador.dispose();
 
     if (!mounted || resultado == null) return;
+    if (!resultado.eliminar && resultado.numero != null) {
+      final bloqueo = widget.bloqueoJugador?.call(lado, resultado.numero!);
+      if (bloqueo != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(bloqueo)));
+        return;
+      }
+    }
 
     // Contar las faltas antes de modificar.
-    final faltasAntes = contarFaltasBloque(
-      widget.faltas,
-      lado,
-      bloque,
-    );
+    final faltasAntes = contarFaltasBloque(widget.faltas, lado, bloque);
 
     final nuevas = widget.faltas
-        .map(
-          (item) => Map<String, dynamic>.from(item),
-    )
+        .map((item) => Map<String, dynamic>.from(item))
         .toList();
 
     // Evita duplicar una misma casilla.
     nuevas.removeWhere(
-          (item) =>
-      item['lado'] == lado &&
+      (item) =>
+          item['lado'] == lado &&
           item['bloque'] == bloque &&
           item['casilla'] == casilla,
     );
@@ -479,19 +424,14 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
     }
 
     // Contar las faltas después de modificar.
-    final faltasDespues = contarFaltasBloque(
-      nuevas,
-      lado,
-      bloque,
-    );
+    final faltasDespues = contarFaltasBloque(nuevas, lado, bloque);
 
     // Primero actualizamos los datos.
     widget.onFaltasActualizadas(nuevas);
 
     // Mostrar la alerta solamente cuando
     // el bloque pasa de incompleto a completo.
-    if (faltasAntes < casillasPorBloque &&
-        faltasDespues == casillasPorBloque) {
+    if (faltasAntes < casillasPorBloque && faltasDespues == casillasPorBloque) {
       await mostrarAlertaSextaFalta();
     }
   }
@@ -501,10 +441,10 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
   // =========================================
 
   Widget textoCelda(
-      String valor, {
-        bool encabezado = false,
-        VoidCallback? tocar,
-      }) {
+    String valor, {
+    bool encabezado = false,
+    VoidCallback? tocar,
+  }) {
     return InkWell(
       onTap: widget.soloLectura ? null : tocar,
       child: Container(
@@ -513,9 +453,7 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
         color: tocar == null || widget.soloLectura
             ? Colors.white
             : const Color(0xFFF0F7F1),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 1,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 1),
         child: Text(
           valor,
           maxLines: 1,
@@ -524,9 +462,7 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
           style: TextStyle(
             color: Colors.black,
             fontSize: encabezado ? 8 : 10,
-            fontWeight: encabezado
-                ? FontWeight.bold
-                : FontWeight.normal,
+            fontWeight: encabezado ? FontWeight.bold : FontWeight.normal,
           ),
         ),
       ),
@@ -537,28 +473,14 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
   // DISEÑO DE CADA BLOQUE
   // =========================================
 
-  Widget bloque(
-      String lado,
-      int numeroBloque,
-      ) {
-    final nombres = [
-      'Gol',
-      'Falló',
-      'Jug.',
-    ];
+  Widget bloque(String lado, int numeroBloque) {
+    final nombres = ['Gol', 'Falló', 'Jug.'];
 
-    final claves = [
-      'gol',
-      'fallo',
-      'jug',
-    ];
+    final claves = ['gol', 'fallo', 'jug'];
 
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(
-          color: Colors.black87,
-          width: 1.2,
-        ),
+        border: Border.all(color: Colors.black87, width: 1.2),
         borderRadius: BorderRadius.circular(5),
       ),
       clipBehavior: Clip.antiAlias,
@@ -573,12 +495,8 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
                   alignment: Alignment.center,
                   decoration: const BoxDecoration(
                     border: Border(
-                      right: BorderSide(
-                        color: Colors.black87,
-                      ),
-                      bottom: BorderSide(
-                        color: Colors.black87,
-                      ),
+                      right: BorderSide(color: Colors.black87),
+                      bottom: BorderSide(color: Colors.black87),
                     ),
                   ),
                   child: const Text(
@@ -598,11 +516,7 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
                   height: 26,
                   alignment: Alignment.center,
                   decoration: const BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: Colors.black87,
-                      ),
-                    ),
+                    border: Border(bottom: BorderSide(color: Colors.black87)),
                   ),
                   child: const Text(
                     'Shoot Out',
@@ -618,10 +532,7 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
           ),
 
           Table(
-            border: TableBorder.all(
-              color: Colors.black54,
-              width: 0.65,
-            ),
+            border: TableBorder.all(color: Colors.black54, width: 0.65),
             columnWidths: const {
               0: FlexColumnWidth(),
               1: FlexColumnWidth(),
@@ -636,56 +547,31 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
             children: [
               TableRow(
                 children: [
-                  for (int i = 1;
-                  i <= casillasPorBloque;
-                  i++)
-                    textoCelda(
-                      '$i',
-                      encabezado: true,
-                    ),
+                  for (int i = 1; i <= casillasPorBloque; i++)
+                    textoCelda('$i', encabezado: true),
 
                   for (final nombre in nombres)
-                    textoCelda(
-                      nombre,
-                      encabezado: true,
-                    ),
+                    textoCelda(nombre, encabezado: true),
                 ],
               ),
 
               TableRow(
                 children: [
-                  for (int casilla = 1;
-                  casilla <= casillasPorBloque;
-                  casilla++)
+                  for (int casilla = 1; casilla <= casillasPorBloque; casilla++)
                     textoCelda(
                       buscarFalta(
-                        lado,
-                        numeroBloque,
-                        casilla,
-                      )?['numero']
-                          ?.toString() ??
+                            lado,
+                            numeroBloque,
+                            casilla,
+                          )?['numero']?.toString() ??
                           '',
-                      tocar: () => editarFalta(
-                        lado,
-                        numeroBloque,
-                        casilla,
-                      ),
+                      tocar: () => editarFalta(lado, numeroBloque, casilla),
                     ),
 
                   for (final columna in claves)
                     textoCelda(
-                      tieneMarca(
-                        lado,
-                        numeroBloque,
-                        columna,
-                      )
-                          ? 'X'
-                          : '',
-                      tocar: () => alternarMarca(
-                        lado,
-                        numeroBloque,
-                        columna,
-                      ),
+                      tieneMarca(lado, numeroBloque, columna) ? 'X' : '',
+                      tocar: () => alternarMarca(lado, numeroBloque, columna),
                     ),
                 ],
               ),
@@ -700,24 +586,15 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
   // DOS BLOQUES POR FILA
   // =========================================
 
-  Widget filaDeDosBloques(
-      String lado,
-      int primerBloque,
-      int segundoBloque,
-      ) {
+  Widget filaDeDosBloques(String lado, int primerBloque, int segundoBloque) {
     return Row(
-      crossAxisAlignment:
-      CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: bloque(lado, primerBloque),
-        ),
+        Expanded(child: bloque(lado, primerBloque)),
 
         const SizedBox(width: 8),
 
-        Expanded(
-          child: bloque(lado, segundoBloque),
-        ),
+        Expanded(child: bloque(lado, segundoBloque)),
       ],
     );
   }
@@ -727,18 +604,15 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
   // =========================================
 
   Widget filaEquipo(String lado) {
-    final nombre = equipo(lado)?['nombre']
-        ?.toString() ??
+    final nombre =
+        equipo(lado)?['nombre']?.toString() ??
         (lado == 'local' ? 'LOCAL' : 'VISITANTE');
 
     return Column(
-      crossAxisAlignment:
-      CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: 7,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 7),
           child: Text(
             '${lado.toUpperCase()} — $nombre',
             textAlign: TextAlign.center,
@@ -768,18 +642,13 @@ class _BloquesFaltasState extends State<BloquesFaltas> {
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment:
-      CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: filaEquipo('local'),
-        ),
+        Expanded(child: filaEquipo('local')),
 
         const SizedBox(width: 12),
 
-        Expanded(
-          child: filaEquipo('visitante'),
-        ),
+        Expanded(child: filaEquipo('visitante')),
       ],
     );
   }

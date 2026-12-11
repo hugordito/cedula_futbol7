@@ -6,6 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'arena_estilo.dart';
 import 'almacen_tablas.dart';
 import 'permisos_arena.dart';
+import 'catalogo_firebase.dart';
+import 'modo_catalogo_firebase.dart';
+import 'ambiente_resultados_firebase.dart';
+import 'disciplina_firebase.dart';
+import 'indice_encuentros_firebase.dart';
 
 // ==========================================
 // AGREGAR CATEGORÍA - ARENA MOUSTACHE
@@ -91,6 +96,15 @@ class _AgregarCategoriaState extends State<AgregarCategoria> {
     });
 
     try {
+      if (ModoCatalogoFirebase.activo) {
+        final lista = await CatalogoFirebase.cargarCategorias();
+        if (!mounted) return;
+        setState(() {
+          categorias = lista;
+          cargando = false;
+        });
+        return;
+      }
       await AlmacenTablas.recuperarEliminacionPendiente();
       final prefs = SharedPreferencesAsync();
 
@@ -151,6 +165,42 @@ class _AgregarCategoriaState extends State<AgregarCategoria> {
 
     try {
       await PermisosArena.exigirAdministrador();
+      if (ModoCatalogoFirebase.activo) {
+        final nueva = await CatalogoFirebase.agregarCategoria(
+          torneo: torneo,
+          categoria: categoria,
+        );
+        if (!mounted) return;
+        setState(() {
+          categorias.add(nueva);
+          categoriaController.clear();
+        });
+        if (AmbienteResultadosFirebase.piloto) {
+          // La categoría ya se guardó. Si falla la preparación,
+          // no afirmar que el alta falló ni intentar duplicarla.
+          try {
+            await DisciplinaFirebase.cargarSanciones(
+              torneo: torneo,
+              categoria: categoria,
+              soloActivas: false,
+            );
+            await IndiceEncuentrosFirebase.inicializar(
+              torneo: torneo,
+              categoria: categoria,
+            );
+            mostrarMensaje('Categoría lista para registrar partidos.');
+          } catch (e) {
+            mostrarMensaje(
+              'La categoría se guardó, pero falta prepararla para partidos. '
+              'En Estadísticas, entra a Gestionar temporadas / Inicializar. '
+              'Detalle: $e',
+            );
+          }
+        } else {
+          mostrarMensaje('Categoría guardada en Firebase.');
+        }
+        return;
+      }
       await AlmacenTablas.recuperarEliminacionPendiente();
       final prefs = SharedPreferencesAsync();
 
@@ -214,6 +264,10 @@ class _AgregarCategoriaState extends State<AgregarCategoria> {
 
   Future<void> solicitarEliminacion(String torneo, String categoria) async {
     if (guardando || cargando) return;
+    if (ModoCatalogoFirebase.activo && !AmbienteResultadosFirebase.produccion) {
+      mostrarMensaje('Operación disponible en producción.');
+      return;
+    }
     setState(() => guardando = true);
     try {
       await PermisosArena.exigirAdministrador();
@@ -293,15 +347,21 @@ class _AgregarCategoriaState extends State<AgregarCategoria> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    todo
-                        ? 'Se eliminarán todas las categorías, equipos, jugadores y estadísticas de este torneo.'
-                        : 'Se eliminarán solo esta categoría, sus equipos, jugadores y estadísticas.',
+                    ModoCatalogoFirebase.activo
+                        ? (todo
+                              ? 'Se retirarán las categorías activas de este torneo y sus equipos de los selectores.'
+                              : 'Se retirará esta categoría y sus equipos de los selectores.')
+                        : (todo
+                              ? 'Se eliminarán todas las categorías, equipos, jugadores y estadísticas de este torneo.'
+                              : 'Se eliminarán solo esta categoría, sus equipos, jugadores y estadísticas.'),
                     style: const TextStyle(color: Colors.white),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Se conservan las cédulas del historial y los demás torneos. Esta acción no se puede deshacer.',
-                    style: TextStyle(color: Color(0xFFFF9999)),
+                  Text(
+                    ModoCatalogoFirebase.activo
+                        ? 'Se conservan en Firebase los equipos, cédulas, resultados y sanciones. No se podrán registrar partidos en las categorías retiradas. Podrás volver a usar los mismos nombres en una inscripción nueva, sin equipos ni resultados anteriores.'
+                        : 'Se conservan las cédulas del historial y los demás torneos. Esta acción no se puede deshacer.',
+                    style: const TextStyle(color: Color(0xFFFF9999)),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -344,14 +404,23 @@ class _AgregarCategoriaState extends State<AgregarCategoria> {
         ),
       );
       if (confirmado != true || !mounted) return;
-      final cantidad = await AlmacenTablas.eliminarClasificacionCompleta(
-        torneo: torneo,
-        categoria: todo ? null : categoria,
-      );
+      final cantidad = ModoCatalogoFirebase.activo
+          ? await CatalogoFirebase.archivarClasificacion(
+              torneo: torneo,
+              categoria: todo ? null : categoria,
+            )
+          : await AlmacenTablas.eliminarClasificacionCompleta(
+              torneo: torneo,
+              categoria: todo ? null : categoria,
+            );
       if (!mounted) return;
       await cargarCategorias();
       if (!mounted) return;
-      mostrarMensaje('Eliminación completada. Equipos eliminados: $cantidad.');
+      mostrarMensaje(
+        ModoCatalogoFirebase.activo
+            ? 'Categorías retiradas: $cantidad. Registros deportivos conservados.'
+            : 'Eliminación completada. Equipos eliminados: $cantidad.',
+      );
     } catch (e) {
       mostrarMensaje('No se pudo completar la eliminación: $e');
     } finally {

@@ -46,3 +46,28 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firma privada de Android
+*.jks
+*.keystore
+*.p12
+android/key.properties
+
+# Archivos temporales
+*.bak
+node_modules/
+# Cache de Firebase Hosting
+/.firebase/
+
+# Archivos finales de entrega
+/entrega/
+*.apk
+*.aab
+
+# Credenciales privadas adicionales
+.env
+.env.*
+*serviceAccount*.json
+# Archivos vacíos generados durante las pruebas
+/arena_validacion_reglas_local/node
+/arena_validacion_reglas_local/test

@@ -1,0 +1,464 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function autenticado() {
+      return request.auth != null;
+    }
+    function perfil() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+    function usuarioActivo() {
+      return autenticado()
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+        && perfil().activo == true
+        && perfil().rol in ['administrador', 'cronometrista'];
+    }
+    function administrador() {
+      return usuarioActivo() && perfil().rol == 'administrador';
+    }
+    // Bloqueo temporal de entrega: no registrar partidos reales hasta
+    // completar la validación deportiva y la prueba de producción.
+    function resultadosHabilitados() {
+      return true;
+    }
+    function textoValido(valor, maximo) {
+      return valor is string && valor.size() > 0 && valor.size() <= maximo;
+    }
+    function claveValida(valor) {
+      return textoValido(valor, 1400) && valor.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    match /usuarios/{uid} {
+      allow get: if autenticado() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /categorias/{clave} {
+      allow get, list: if usuarioActivo();
+      allow create: if administrador()
+        && request.resource.data.keys().hasAll(['id','torneo','categoria','creadaEn','clave'])
+        && request.resource.data.keys().hasOnly(['id','torneo','categoria','creadaEn','clave'])
+        && textoValido(request.resource.data.id, 150)
+        && textoValido(request.resource.data.torneo, 80)
+        && textoValido(request.resource.data.categoria, 80)
+        && textoValido(request.resource.data.creadaEn, 40)
+        && request.resource.data.clave == clave && claveValida(clave)
+        && preparacionCompleta(clave);
+      allow update: if administrador() && (
+        (resource.data.get('archivada', false) == false
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['archivada','archivadaPor','archivadaEn'])
+        && request.resource.data.archivada == true
+        && request.resource.data.archivadaPor == request.auth.uid
+        && request.resource.data.archivadaEn == request.time)
+        || reutilizacionCompleta(clave, resource.data, request.resource.data));
+      allow delete: if false;
+    }
+    // Una inscripción nueva reutiliza la clave nominal, no la identidad deportiva.
+    // Exige el mismo cierre atómico que las temporadas normales.
+    function reutilizacionCompleta(clave, antes, d) {
+      let estadoAntes = get(/databases/$(database)/documents/estado_disciplina/$(clave)).data;
+      let estadoDespues = getAfter(/databases/$(database)/documents/estado_disciplina/$(clave)).data;
+      return antes.get('archivada', false) == true
+        && d.keys().hasAll(['id','torneo','categoria','creadaEn','clave','reutilizada'])
+        && d.keys().hasOnly(['id','torneo','categoria','creadaEn','clave','reutilizada'])
+        && d.id is string && d.id.matches('^[A-Za-z0-9]{20}$') && d.id != antes.id
+        && d.torneo == antes.torneo && d.categoria == antes.categoria
+        && d.clave == clave && d.reutilizada == true && textoValido(d.creadaEn, 40)
+        && estadoDespues.accion == 'cierre' && estadoDespues.referencia == d.id
+        && estadoDespues.version == estadoAntes.version + 1
+        && estadoDespues.temporada == estadoAntes.temporada + 1
+        && estadoDespues.datos == '[]' && estadoDespues.usuario == request.auth.uid
+        && estadoDespues.actualizadoEn == request.time;
+    }
+    function categoriaActivaDespues(clave) {
+      let cat = getAfter(/databases/$(database)/documents/categorias/$(clave)).data;
+      return cat.clave == clave && cat.get('archivada', false) == false;
+    }
+    function clasificacionValida(d) {
+      let categoria = getAfter(/databases/$(database)/documents/categorias/$(d.claveCategoria)).data;
+      return categoria.get('archivada', false) == false && categoria.id == d.categoriaId && categoria.torneo == d.torneo
+        && categoria.categoria == d.categoria
+        && (!categoria.get('reutilizada', false)
+          || d.claveNombre.matches('^' + categoria.id + '_[A-Za-z0-9_-]+$'));
+    }
+    function equipoValido(d, id) {
+      return d.keys().hasAll(['id','nombre','torneo','categoria','categoriaId','claveCategoria','claveNombre','jugadores','version'])
+        && d.keys().hasOnly(['id','nombre','torneo','categoria','categoriaId','claveCategoria','claveNombre','jugadores','version'])
+        && d.id == id && claveValida(id) && textoValido(d.nombre, 100)
+        && textoValido(d.torneo, 80) && textoValido(d.categoria, 80)
+        && textoValido(d.categoriaId, 150) && claveValida(d.claveCategoria)
+        && claveValida(d.claveNombre) && d.jugadores is list
+        && d.jugadores.size() >= 1 && d.jugadores.size() <= 20
+        && d.version is int && d.version >= 1 && clasificacionValida(d);
+    }
+    match /equipos/{id} {
+      allow get, list: if usuarioActivo();
+      allow create: if usuarioActivo() && equipoValido(request.resource.data, id)
+        && request.resource.data.version == 1
+        && !exists(/databases/$(database)/documents/movimientos_equipos/$('baja_' + id))
+        && getAfter(/databases/$(database)/documents/nombres_equipos/$(request.resource.data.claveNombre)).data.equipoId == id;
+      allow update: if usuarioActivo()
+        && clasificacionValida(resource.data)
+        && equipoValido(request.resource.data, id)
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre','jugadores','claveNombre','version'])
+          || (administrador() && resultadosHabilitados()
+            && categoriaActivaDespues(resource.data.claveCategoria)
+            && request.resource.data.claveCategoria != resource.data.claveCategoria
+            && request.resource.data.claveNombre != resource.data.claveNombre
+            && movimientoRegistrado(id, resource.data, 'traslado', request.resource.data.claveCategoria)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'nombre','jugadores','claveNombre','version',
+              'torneo','categoria','categoriaId','claveCategoria'
+            ])))
+        && request.resource.data.version == resource.data.version + 1
+        && getAfter(/databases/$(database)/documents/nombres_equipos/$(request.resource.data.claveNombre)).data.equipoId == id
+        && (request.resource.data.claveNombre == resource.data.claveNombre
+          || !existsAfter(/databases/$(database)/documents/nombres_equipos/$(resource.data.claveNombre)));
+      // Baja administrativa: conservar el documento íntegro en el archivo.
+      allow delete: if administrador() && resultadosHabilitados()
+        && clasificacionValida(resource.data)
+        && movimientoRegistrado(id, resource.data, 'baja', '')
+        && get(/databases/$(database)/documents/nombres_equipos/$(resource.data.claveNombre)).data.equipoId == id
+        && !existsAfter(/databases/$(database)/documents/nombres_equipos/$(resource.data.claveNombre));
+    }
+    function claveMovimiento(id, version, accion) {
+      return accion == 'baja' ? 'baja_' + id : 'traslado_' + id + '_v' + string(version);
+    }
+    function movimientoValido(d, antes, accion, destino) {
+      return d.keys().hasAll(['equipoId','equipo','accion','destino','usuario','creadoEn'])
+        && d.keys().hasOnly(['equipoId','equipo','accion','destino','usuario','creadoEn'])
+        && d.equipoId == antes.id && d.equipo == antes
+        && d.accion == accion && d.destino == destino
+        && d.usuario == request.auth.uid && d.creadoEn == request.time;
+    }
+    function movimientoRegistrado(id, antes, accion, destino) {
+      let clave = claveMovimiento(id, antes.version, accion);
+      return movimientoValido(
+        getAfter(/databases/$(database)/documents/movimientos_equipos/$(clave)).data,
+        antes, accion, destino);
+    }
+    function trasladoValido(d, antes) {
+      let despues = getAfter(/databases/$(database)/documents/equipos/$(d.equipoId)).data;
+      return claveValida(d.destino) && despues.claveCategoria == d.destino
+        && antes.claveCategoria != d.destino && despues.version == antes.version + 1
+        && movimientoValido(d, antes, 'traslado', despues.claveCategoria);
+    }
+    function archivoMovimientoValido(d, clave) {
+      let antes = get(/databases/$(database)/documents/equipos/$(d.equipoId)).data;
+      return claveValida(d.equipoId)
+        && clave == claveMovimiento(d.equipoId, antes.version, d.accion)
+        && ((d.accion == 'baja'
+          && !existsAfter(/databases/$(database)/documents/equipos/$(d.equipoId))
+          && movimientoValido(d, antes, 'baja', ''))
+          || (d.accion == 'traslado' && trasladoValido(d, antes)));
+    }
+    match /movimientos_equipos/{clave} {
+      allow get, list: if administrador();
+      allow create: if administrador() && resultadosHabilitados() && archivoMovimientoValido(request.resource.data, clave);
+      allow update, delete: if false;
+    }
+    function liberarReserva(clave, id) {
+      let antes = get(/databases/$(database)/documents/equipos/$(id)).data;
+      let despues = getAfter(/databases/$(database)/documents/equipos/$(id)).data;
+      return antes.claveNombre == clave
+        && despues.claveNombre != clave && despues.version == antes.version + 1;
+    }
+    match /nombres_equipos/{clave} {
+      allow get: if usuarioActivo();
+      allow list: if false;
+      allow create: if usuarioActivo() && claveValida(clave)
+        && request.resource.data.keys().hasAll(['equipoId'])
+        && request.resource.data.keys().hasOnly(['equipoId'])
+        && claveValida(request.resource.data.equipoId)
+        && getAfter(/databases/$(database)/documents/equipos/$(request.resource.data.equipoId)).data.claveNombre == clave;
+      allow delete: if usuarioActivo()
+        && ((administrador() && resultadosHabilitados()
+            && !existsAfter(/databases/$(database)/documents/equipos/$(resource.data.equipoId))
+            && get(/databases/$(database)/documents/equipos/$(resource.data.equipoId)).data.claveNombre == clave)
+          || (existsAfter(/databases/$(database)/documents/equipos/$(resource.data.equipoId))
+            && liberarReserva(clave, resource.data.equipoId)));
+      allow update: if false;
+    }
+
+    // Estado disciplinario y encuentros oficiales.
+    function categoriaOficial(clave) {
+      let cat = get(/databases/$(database)/documents/categorias/$(clave)).data;
+      return claveValida(clave) && cat.clave == clave
+        && textoValido(cat.torneo, 80) && textoValido(cat.categoria, 80);
+    }
+    function estadoValidoOficial(d, clave) {
+      return d.keys().hasAll(['claveCategoria','temporada','version','datos','accion','referencia','usuario','actualizadoEn'])
+        && d.keys().hasOnly(['claveCategoria','temporada','version','datos','accion','referencia','usuario','actualizadoEn'])
+        && d.claveCategoria == clave && claveValida(clave) && d.temporada is int && d.temporada >= 1
+        && d.version is int && d.version >= 1 && textoValido(d.datos, 300000)
+        && d.accion in ['inicio','partido','asignacion','cierre'] && claveValida(d.referencia)
+        && d.usuario == request.auth.uid && d.actualizadoEn == request.time;
+    }
+    function estadoAvanzaOficial(clave, accion, id, temporada) {
+      let antes = get(/databases/$(database)/documents/estado_disciplina/$(clave)).data;
+      let despues = getAfter(/databases/$(database)/documents/estado_disciplina/$(clave)).data;
+      return despues.version == antes.version + 1
+        && despues.claveCategoria == clave && despues.temporada == antes.temporada
+        && despues.temporada == temporada
+        && despues.accion == accion && despues.referencia == id
+        && despues.usuario == request.auth.uid && despues.actualizadoEn == request.time;
+    }
+    // INDICE DE ENCUENTROS POR CATEGORIA Y TEMPORADA
+    function idIndiceOficial(clave, temporada) {
+      return clave + '--' + string(temporada);
+    }
+    function campoEncuentroOficial(v, vacio) {
+      return v is string && (vacio || v.size() > 0)
+        && v.toUtf8().size() <= 80
+        && v == v.trim().lower()
+        && !v.matches('.*[|].*');
+    }
+    function claveEncuentroOficial(d) {
+      return d.fechaClave + '|' + d.jornadaClave + '|'
+        + (d.localId < d.visitanteId ? d.localId : d.visitanteId) + '|'
+        + (d.localId < d.visitanteId ? d.visitanteId : d.localId);
+    }
+    function cabeceraEncuentroOficial(d) {
+      return campoEncuentroOficial(d.fechaClave, false)
+        && campoEncuentroOficial(d.jornadaClave, true)
+        && textoValido(d.localId, 150) && textoValido(d.visitanteId, 150)
+        && d.claveEncuentro == claveEncuentroOficial(d);
+    }
+    function indiceValidoOficial(d, id) {
+      return d.keys().hasAll(['claveCategoria','temporada','versionEstado','encuentros','accion','referencia','usuario','actualizadoEn'])
+        && d.keys().hasOnly(['claveCategoria','temporada','versionEstado','encuentros','accion','referencia','usuario','actualizadoEn'])
+        && claveValida(d.claveCategoria) && d.temporada is int && d.temporada >= 1
+        && id == idIndiceOficial(d.claveCategoria, d.temporada)
+        && d.versionEstado is int && d.versionEstado >= 1
+        && d.encuentros is map && d.encuentros.size() <= 500
+        && d.accion in ['inicio','partido','cierre']
+        && claveValida(d.referencia) && d.usuario == request.auth.uid
+        && d.actualizadoEn == request.time;
+    }
+    function categoriaNueva(clave) {
+      let cat = getAfter(/databases/$(database)/documents/categorias/$(clave)).data;
+      return !exists(/databases/$(database)/documents/categorias/$(clave))
+        && claveValida(clave) && cat.clave == clave
+        && textoValido(cat.torneo, 80) && textoValido(cat.categoria, 80);
+    }
+    function disciplinaInicial(d, clave) {
+      return estadoValidoOficial(d, clave) && d.version == 1
+        && d.temporada == 1 && d.datos == '[]'
+        && d.accion == 'inicio' && d.referencia == clave;
+    }
+    function indiceInicialOficial(d) {
+      return d.accion == 'inicio' && d.referencia == d.claveCategoria
+        && d.temporada == 1 && d.versionEstado == 1
+        && d.encuentros.size() == 0 && categoriaNueva(d.claveCategoria);
+    }
+    function preparacionCompleta(clave) {
+      let estado = getAfter(/databases/$(database)/documents/estado_disciplina/$(clave)).data;
+      let id = idIndiceOficial(clave, 1);
+      let indice = getAfter(/databases/$(database)/documents/indices_encuentros/$(id)).data;
+      return disciplinaInicial(estado, clave)
+        && indiceValidoOficial(indice, id)
+        && indice.claveCategoria == clave && indice.temporada == 1
+        && indice.versionEstado == 1 && indice.encuentros.size() == 0
+        && indice.accion == 'inicio' && indice.referencia == clave;
+    }
+    function indiceCierreOficial(d) {
+      let antes = get(/databases/$(database)/documents/estado_disciplina/$(d.claveCategoria)).data;
+      let despues = getAfter(/databases/$(database)/documents/estado_disciplina/$(d.claveCategoria)).data;
+      return d.accion == 'cierre' && d.encuentros.size() == 0
+        && despues.accion == 'cierre' && despues.referencia == d.referencia
+        && despues.temporada == antes.temporada + 1 && despues.temporada == d.temporada
+        && despues.version == antes.version + 1 && despues.version == d.versionEstado
+        && despues.usuario == request.auth.uid && despues.actualizadoEn == request.time;
+    }
+    function indicePartidoOficial(d, antes) {
+      let partido = getAfter(/databases/$(database)/documents/cedulas/$(d.referencia)).data;
+      let estado = getAfter(/databases/$(database)/documents/estado_disciplina/$(d.claveCategoria)).data;
+      let diferencia = d.encuentros.diff(antes.encuentros);
+      return d.accion == 'partido' && d.claveCategoria == antes.claveCategoria
+        && d.temporada == antes.temporada && d.versionEstado > antes.versionEstado
+        && partido.id == d.referencia && partido.claveCategoria == d.claveCategoria
+        && partido.temporada == d.temporada && partido.usuario == request.auth.uid
+        && partido.guardadoEn == request.time && cabeceraEncuentroOficial(partido)
+        && diferencia.addedKeys().hasAll([partido.claveEncuentro])
+        && diferencia.affectedKeys().hasOnly([partido.claveEncuentro])
+        && d.encuentros[partido.claveEncuentro] == partido.id
+        && estado.temporada == d.temporada && estado.version == d.versionEstado
+        && estado.accion == 'partido' && estado.referencia == d.referencia
+        && estado.usuario == request.auth.uid && estado.actualizadoEn == request.time;
+    }
+    function vinculoIndiceOficial(d, clave, accion) {
+      let id = idIndiceOficial(clave, d.temporada);
+      let indice = getAfter(/databases/$(database)/documents/indices_encuentros/$(id)).data;
+      return indice.claveCategoria == clave && indice.temporada == d.temporada
+        && indice.versionEstado == d.version && indice.accion == accion
+        && indice.referencia == d.referencia && indice.usuario == request.auth.uid
+        && indice.actualizadoEn == request.time;
+    }
+    match /indices_encuentros/{id} {
+      allow get: if usuarioActivo();
+      allow list, delete: if false;
+      allow create: if administrador() && indiceValidoOficial(request.resource.data, id)
+        && (indiceInicialOficial(request.resource.data)
+          || (resultadosHabilitados() && indiceCierreOficial(request.resource.data)));
+      allow update: if usuarioActivo() && resultadosHabilitados() && indiceValidoOficial(request.resource.data, id)
+        && indicePartidoOficial(request.resource.data, resource.data);
+    }
+    function vinculoPartidoOficial(d, clave) {
+      let partido = getAfter(/databases/$(database)/documents/cedulas/$(d.referencia)).data;
+      return !exists(/databases/$(database)/documents/cedulas/$(d.referencia))
+        && partido.id == d.referencia && partido.claveCategoria == clave
+        && partido.temporada == d.temporada
+        && partido.usuario == request.auth.uid && partido.guardadoEn == request.time
+        && vinculoIndiceOficial(d, clave, 'partido');
+    }
+    function vinculoAsignacionOficial(d, clave) {
+      let asignacion = getAfter(/databases/$(database)/documents/asignaciones_sancion/$(d.referencia)).data;
+      return !exists(/databases/$(database)/documents/asignaciones_sancion/$(d.referencia))
+        && asignacion.id == d.referencia && asignacion.claveCategoria == clave
+        && asignacion.temporada == d.temporada
+        && asignacion.usuario == request.auth.uid && asignacion.asignadaEn == request.time;
+    }
+    // Cierre de temporada: archivo inmutable y reinicio atómico.
+    function vinculoCierreOficial(d, antes, clave) {
+      let archivo = getAfter(/databases/$(database)/documents/temporadas_archivadas/$(d.referencia)).data;
+      return !exists(/databases/$(database)/documents/temporadas_archivadas/$(d.referencia))
+        && d.temporada == antes.temporada + 1 && d.datos == '[]'
+        && archivo.id == d.referencia && archivo.claveCategoria == clave
+        && archivo.temporada == antes.temporada && archivo.versionEstado == antes.version
+        && archivo.sanciones == antes.datos && archivo.usuario == request.auth.uid
+        && archivo.cerradaEn == request.time
+        && vinculoIndiceOficial(d, clave, 'cierre');
+    }
+    function archivoValidoOficial(d, id) {
+      let antes = get(/databases/$(database)/documents/estado_disciplina/$(d.claveCategoria)).data;
+      let despues = getAfter(/databases/$(database)/documents/estado_disciplina/$(d.claveCategoria)).data;
+      return d.keys().hasAll(['id','claveCategoria','temporada','versionEstado','sanciones','resultados','usuario','cerradaEn'])
+        && d.keys().hasOnly(['id','claveCategoria','temporada','versionEstado','sanciones','resultados','usuario','cerradaEn'])
+        && d.id == id && id.matches('^[A-Za-z0-9]{20}$')
+        && claveValida(d.claveCategoria) && d.temporada is int && d.temporada >= 1
+        && d.versionEstado == antes.version && d.temporada == antes.temporada
+        && d.sanciones == antes.datos && textoValido(d.sanciones, 300000)
+        && textoValido(d.resultados, 300000) && d.usuario == request.auth.uid
+        && d.cerradaEn == request.time
+        && despues.version == antes.version + 1 && despues.temporada == antes.temporada + 1
+        && despues.datos == '[]' && despues.accion == 'cierre'
+        && despues.referencia == id && despues.usuario == request.auth.uid
+        && despues.actualizadoEn == request.time;
+    }
+    match /temporadas_archivadas/{id} {
+      allow get, list: if administrador();
+      allow create: if administrador() && resultadosHabilitados() && archivoValidoOficial(request.resource.data, id);
+      allow update, delete: if false;
+    }
+    match /estado_disciplina/{clave} {
+      allow get: if usuarioActivo() && categoriaOficial(clave);
+      allow list, delete: if false;
+      allow create: if administrador() && categoriaNueva(clave)
+        && disciplinaInicial(request.resource.data, clave);
+      allow update: if usuarioActivo() && resultadosHabilitados()
+        && categoriaActivaDespues(clave) && estadoValidoOficial(request.resource.data, clave)
+        && request.resource.data.version == resource.data.version + 1
+        && ((request.resource.data.temporada == resource.data.temporada
+            && ((request.resource.data.accion == 'partido' && vinculoPartidoOficial(request.resource.data, clave))
+              || (request.resource.data.accion == 'asignacion' && administrador()
+                && vinculoAsignacionOficial(request.resource.data, clave))))
+          || (request.resource.data.accion == 'cierre' && administrador()
+            && vinculoCierreOficial(request.resource.data, resource.data, clave)));
+    }
+
+    function cabeceraCedulaOficial(d, id) {
+      return d.id == id && id.matches('^[A-Za-z0-9]{20}$')
+        && d.usuario == request.auth.uid && d.cantidadFirmas is int
+        && d.cantidadFirmas >= 0 && d.cantidadFirmas <= 6
+        && textoValido(d.datos, 700000) && d.guardadoEn == request.time;
+    }
+    function equiposCedulaOficial(d) {
+      let cat = getAfter(/databases/$(database)/documents/categorias/$(d.claveCategoria)).data;
+      let local = getAfter(/databases/$(database)/documents/equipos/$(d.localId)).data;
+      let visitante = getAfter(/databases/$(database)/documents/equipos/$(d.visitanteId)).data;
+      return cat.get('archivada', false) == false && cat.torneo.lower() == d.torneo && local.claveCategoria == d.claveCategoria
+        && visitante.claveCategoria == d.claveCategoria
+        && local.categoriaId == cat.id && visitante.categoriaId == cat.id;
+    }
+    function parejaCedulaOficial(d, otro) {
+      return otro.id == d.id && otro.usuario == d.usuario
+        && otro.cantidadFirmas == d.cantidadFirmas && otro.guardadoEn == request.time;
+    }
+    match /cedulas/{id} {
+      allow get, list: if administrador();
+      allow create: if usuarioActivo() && resultadosHabilitados()
+        && request.resource.data.keys().hasAll(['id','usuario','torneo','claveCategoria','localId','visitanteId','cantidadFirmas','datos','guardadoEn','temporada','fechaClave','jornadaClave','claveEncuentro'])
+        && request.resource.data.keys().hasOnly(['id','usuario','torneo','claveCategoria','localId','visitanteId','cantidadFirmas','datos','guardadoEn','temporada','fechaClave','jornadaClave','claveEncuentro'])
+        && cabeceraCedulaOficial(request.resource.data, id)
+        && textoValido(request.resource.data.torneo, 80)
+        && claveValida(request.resource.data.claveCategoria)
+        && claveValida(request.resource.data.localId) && claveValida(request.resource.data.visitanteId)
+        && request.resource.data.localId != request.resource.data.visitanteId
+        && equiposCedulaOficial(request.resource.data)
+        && cabeceraEncuentroOficial(request.resource.data)
+        && !exists(/databases/$(database)/documents/firmas_cedulas/$(id))
+        && parejaCedulaOficial(request.resource.data,
+          getAfter(/databases/$(database)/documents/firmas_cedulas/$(id)).data)
+        && estadoAvanzaOficial(request.resource.data.claveCategoria, 'partido', id, request.resource.data.temporada);
+      // La única modificación autorizada es retirar del historial.
+      // No se permite alterar ninguna parte del resultado original.
+      allow update: if administrador()
+        && resource.data.get('historialEliminado', false) == false
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['historialEliminado','eliminadoPor','eliminadoEn'])
+        && request.resource.data.historialEliminado == true
+        && request.resource.data.eliminadoPor == request.auth.uid
+        && request.resource.data.eliminadoEn == request.time
+        && exists(/databases/$(database)/documents/firmas_cedulas/$(id))
+        && !existsAfter(/databases/$(database)/documents/firmas_cedulas/$(id));
+      allow delete: if false;
+    }
+    match /firmas_cedulas/{id} {
+      allow get: if administrador();
+      allow list: if false;
+      allow create: if usuarioActivo() && resultadosHabilitados()
+        && request.resource.data.keys().hasAll(['id','usuario','cantidadFirmas','datos','guardadoEn'])
+        && request.resource.data.keys().hasOnly(['id','usuario','cantidadFirmas','datos','guardadoEn'])
+        && cabeceraCedulaOficial(request.resource.data, id)
+        && !exists(/databases/$(database)/documents/cedulas/$(id))
+        && parejaCedulaOficial(request.resource.data,
+          getAfter(/databases/$(database)/documents/cedulas/$(id)).data);
+      allow update: if false;
+      // Las firmas se eliminan únicamente junto con la marca de historial.
+      allow delete: if administrador()
+        && get(/databases/$(database)/documents/cedulas/$(id)).data
+          .get('historialEliminado', false) == false
+        && getAfter(/databases/$(database)/documents/cedulas/$(id)).data.historialEliminado == true
+        && getAfter(/databases/$(database)/documents/cedulas/$(id)).data.eliminadoPor == request.auth.uid
+        && getAfter(/databases/$(database)/documents/cedulas/$(id)).data.eliminadoEn == request.time;
+    }
+    function origenSancionValidoOficial(d) {
+      let origen = get(/databases/$(database)/documents/cedulas/$(d.partidoId)).data;
+      return origen.id == d.partidoId && origen.claveCategoria == d.claveCategoria
+        && origen.get('temporada', 1) == d.temporada
+        && textoValido(origen.torneo, 80)
+        && (origen.localId == d.equipoId || origen.visitanteId == d.equipoId);
+    }
+    match /asignaciones_sancion/{id} {
+      allow get, list: if administrador();
+      allow create: if administrador() && resultadosHabilitados()
+        && request.resource.data.keys().hasAll(['id','partidoId','equipoId','jugadorId','claveCategoria','temporada','partidos','usuario','asignadaEn'])
+        && request.resource.data.keys().hasOnly(['id','partidoId','equipoId','jugadorId','claveCategoria','temporada','partidos','usuario','asignadaEn'])
+        && claveValida(id) && request.resource.data.id == id
+        && claveValida(request.resource.data.partidoId) && claveValida(request.resource.data.equipoId)
+        && claveValida(request.resource.data.jugadorId) && claveValida(request.resource.data.claveCategoria)
+        && id == request.resource.data.partidoId + '_' + request.resource.data.jugadorId
+        && request.resource.data.temporada is int && request.resource.data.temporada >= 1
+        && request.resource.data.partidos is int
+        && request.resource.data.partidos >= 1 && request.resource.data.partidos <= 99
+        && request.resource.data.usuario == request.auth.uid && request.resource.data.asignadaEn == request.time
+        && origenSancionValidoOficial(request.resource.data)
+        && estadoAvanzaOficial(request.resource.data.claveCategoria, 'asignacion', id, request.resource.data.temporada);
+      allow update, delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

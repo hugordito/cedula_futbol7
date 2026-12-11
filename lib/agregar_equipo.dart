@@ -1,10 +1,13 @@
-
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arena_estilo.dart';
+import 'identidad_jugador.dart';
+import 'catalogo_firebase.dart';
+import 'equipos_firebase.dart';
+import 'modo_catalogo_firebase.dart';
 
 // ==========================================
 // AGREGAR EQUIPO - ARENA MOUSTACHE
@@ -15,27 +18,19 @@ class AgregarEquipo extends StatefulWidget {
   const AgregarEquipo({super.key});
 
   @override
-  State<AgregarEquipo> createState() =>
-      _AgregarEquipoState();
+  State<AgregarEquipo> createState() => _AgregarEquipoState();
 }
 
 class _AgregarEquipoState extends State<AgregarEquipo> {
   static const int maxJugadores = 20;
 
-  static const String claveCategorias =
-      'torneos_categorias';
+  static const String claveCategorias = 'torneos_categorias';
 
   final nombreEquipo = TextEditingController();
 
-  final numeros = List.generate(
-    maxJugadores,
-        (_) => TextEditingController(),
-  );
+  final numeros = List.generate(maxJugadores, (_) => TextEditingController());
 
-  final nombres = List.generate(
-    maxJugadores,
-        (_) => TextEditingController(),
-  );
+  final nombres = List.generate(maxJugadores, (_) => TextEditingController());
 
   List<Map<String, dynamic>> categoriasRegistradas = [];
 
@@ -58,10 +53,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
   // ==========================================
 
   String normalizar(String texto) {
-    return texto
-        .trim()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .toLowerCase();
+    return texto.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
   }
 
   void mostrarMensaje(String texto) {
@@ -82,19 +74,14 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
 
   Future<void> cargarCategorias() async {
     try {
-      final prefs = SharedPreferencesAsync();
-
-      final datos = await prefs.getString(
-        claveCategorias,
-      );
-
-      final lista = (jsonDecode(datos ?? '[]') as List)
-          .map(
-            (item) => Map<String, dynamic>.from(
-          item as Map,
-        ),
-      )
-          .toList();
+      final lista = ModoCatalogoFirebase.activo
+          ? await CatalogoFirebase.cargarCategorias()
+          : (jsonDecode(
+                  await SharedPreferencesAsync().getString(claveCategorias) ??
+                      '[]',
+                ) as List)
+                .map((item) => Map<String, dynamic>.from(item as Map))
+                .toList();
 
       if (!mounted) return;
 
@@ -110,8 +97,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
 
       setState(() {
         cargandoCategorias = false;
-        errorCategorias =
-        'No se pudieron cargar las categorías: $e';
+        errorCategorias = 'No se pudieron cargar las categorías: $e';
       });
     }
   }
@@ -124,24 +110,16 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
     final mapa = <String, String>{};
 
     for (final registro in categoriasRegistradas) {
-      final torneo =
-          registro['torneo']?.toString().trim() ?? '';
+      final torneo = registro['torneo']?.toString().trim() ?? '';
 
       if (torneo.isEmpty) continue;
 
-      mapa.putIfAbsent(
-        normalizar(torneo),
-            () => torneo,
-      );
+      mapa.putIfAbsent(normalizar(torneo), () => torneo);
     }
 
     final lista = mapa.values.toList();
 
-    lista.sort(
-          (a, b) => normalizar(a).compareTo(
-        normalizar(b),
-      ),
-    );
+    lista.sort((a, b) => normalizar(a).compareTo(normalizar(b)));
 
     return lista;
   }
@@ -155,26 +133,18 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
       return [];
     }
 
-    final lista = categoriasRegistradas.where(
-          (registro) {
-        final torneo =
-            registro['torneo']?.toString() ?? '';
+    final lista = categoriasRegistradas.where((registro) {
+      final torneo = registro['torneo']?.toString() ?? '';
 
-        return normalizar(torneo) ==
-            normalizar(torneoSeleccionado!);
-      },
-    ).toList();
+      return normalizar(torneo) == normalizar(torneoSeleccionado!);
+    }).toList();
 
     lista.sort((a, b) {
-      final primera =
-          a['categoria']?.toString() ?? '';
+      final primera = a['categoria']?.toString() ?? '';
 
-      final segunda =
-          b['categoria']?.toString() ?? '';
+      final segunda = b['categoria']?.toString() ?? '';
 
-      return normalizar(primera).compareTo(
-        normalizar(segunda),
-      );
+      return normalizar(primera).compareTo(normalizar(segunda));
     });
 
     return lista;
@@ -206,8 +176,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
     return InputDecoration(
       labelText: titulo,
 
-      floatingLabelBehavior:
-      FloatingLabelBehavior.always,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
 
       // LETRAS NEGRAS Y GRUESAS
       labelStyle: const TextStyle(
@@ -224,38 +193,24 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
         letterSpacing: 0.5,
       ),
 
-      prefixIcon: Icon(
-        icono,
-        color: ArenaColores.rojo,
-        size: 21,
-      ),
+      prefixIcon: Icon(icono, color: ArenaColores.rojo, size: 21),
 
       filled: true,
       fillColor: Colors.white,
       isDense: true,
 
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 15,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 15),
 
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
 
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(
-          color: Color(0xFFD9B48F),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFD9B48F)),
       ),
 
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(
-          color: ArenaColores.rojo,
-          width: 1.6,
-        ),
+        borderSide: const BorderSide(color: ArenaColores.rojo, width: 1.6),
       ),
     );
   }
@@ -277,9 +232,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
       hint: const Text(
         'Selecciona torneo',
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 13,
-        ),
+        style: TextStyle(fontSize: 13),
       ),
 
       items: torneosDisponibles.map((torneo) {
@@ -288,16 +241,12 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
           child: Text(
             torneo,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 13,
-            ),
+            style: const TextStyle(fontSize: 13),
           ),
         );
       }).toList(),
 
-      onChanged: guardando || cargandoCategorias
-          ? null
-          : cambiarTorneo,
+      onChanged: guardando || cargandoCategorias ? null : cambiarTorneo,
     );
   }
 
@@ -309,9 +258,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
     final disponibles = categoriasDisponibles;
 
     return DropdownButtonFormField<String>(
-      key: ValueKey(
-        'categoria_${torneoSeleccionado ?? "ninguno"}',
-      ),
+      key: ValueKey('categoria_${torneoSeleccionado ?? "ninguno"}'),
 
       initialValue: categoriaIdSeleccionada,
       isExpanded: true,
@@ -324,40 +271,35 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
       hint: const Text(
         'Selecciona categoría',
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 13,
-        ),
+        style: TextStyle(fontSize: 13),
       ),
 
       items: disponibles.map((registro) {
-        final id =
-            registro['id']?.toString() ?? '';
+        final id = registro['id']?.toString() ?? '';
 
-        final categoria =
-            registro['categoria']?.toString() ?? '';
+        final categoria = registro['categoria']?.toString() ?? '';
 
         return DropdownMenuItem<String>(
           value: id,
           child: Text(
             categoria,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 13,
-            ),
+            style: const TextStyle(fontSize: 13),
           ),
         );
       }).toList(),
 
-      onChanged: guardando ||
-          cargandoCategorias ||
-          torneoSeleccionado == null ||
-          disponibles.isEmpty
+      onChanged:
+          guardando ||
+              cargandoCategorias ||
+              torneoSeleccionado == null ||
+              disponibles.isEmpty
           ? null
           : (String? valor) {
-        setState(() {
-          categoriaIdSeleccionada = valor;
-        });
-      },
+              setState(() {
+                categoriaIdSeleccionada = valor;
+              });
+            },
     );
   }
 
@@ -368,10 +310,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
   Widget tituloDatosEquipo() {
     return const Row(
       children: [
-        Icon(
-          Icons.shield,
-          color: ArenaColores.rojo,
-        ),
+        Icon(Icons.shield, color: ArenaColores.rojo),
 
         SizedBox(width: 10),
 
@@ -400,31 +339,22 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
         if (espacio.maxWidth >= 790) {
           return Row(
             children: [
-              Expanded(
-                child: tituloDatosEquipo(),
-              ),
+              Expanded(child: tituloDatosEquipo()),
 
               const SizedBox(width: 12),
 
-              SizedBox(
-                width: 210,
-                child: selectorTorneo(),
-              ),
+              SizedBox(width: 210, child: selectorTorneo()),
 
               const SizedBox(width: 12),
 
-              SizedBox(
-                width: 210,
-                child: selectorCategoria(),
-              ),
+              SizedBox(width: 210, child: selectorCategoria()),
             ],
           );
         }
 
         // En celular se colocan debajo del título.
         return Column(
-          crossAxisAlignment:
-          CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             tituloDatosEquipo(),
 
@@ -453,51 +383,44 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
       final textoNumero = numeros[i].text.trim();
       final textoNombre = nombres[i].text.trim();
 
-      if (textoNumero.isEmpty &&
-          textoNombre.isEmpty) {
+      if (textoNumero.isEmpty && textoNombre.isEmpty) {
         continue;
       }
 
-      if (textoNumero.isEmpty ||
-          textoNombre.isEmpty) {
+      if (textoNumero.isEmpty || textoNombre.isEmpty) {
         mostrarMensaje(
           'Completa el número y nombre '
-              'del jugador ${i + 1}',
+          'del jugador ${i + 1}',
         );
         return null;
       }
 
       final numero = int.tryParse(textoNumero);
 
-      if (numero == null ||
-          numero < 1 ||
-          numero > 99) {
+      if (numero == null || numero < 1 || numero > 99) {
         mostrarMensaje(
           'El número del jugador ${i + 1} '
-              'debe estar entre 1 y 99',
+          'debe estar entre 1 y 99',
         );
         return null;
       }
 
       if (numerosRegistrados.contains(numero)) {
-        mostrarMensaje(
-          'El número $numero está repetido',
-        );
+        mostrarMensaje('El número $numero está repetido');
         return null;
       }
 
       numerosRegistrados.add(numero);
 
       jugadores.add({
+        'id': IdentidadJugador.nueva(),
         'numero': numero,
         'nombre': textoNombre,
       });
     }
 
     if (jugadores.isEmpty) {
-      mostrarMensaje(
-        'Registra al menos un jugador',
-      );
+      mostrarMensaje('Registra al menos un jugador');
       return null;
     }
 
@@ -514,23 +437,17 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
     final nombre = nombreEquipo.text.trim();
 
     if (nombre.isEmpty) {
-      mostrarMensaje(
-        'Escribe el nombre del equipo',
-      );
+      mostrarMensaje('Escribe el nombre del equipo');
       return;
     }
 
     if (torneoSeleccionado == null) {
-      mostrarMensaje(
-        'Debes seleccionar un torneo',
-      );
+      mostrarMensaje('Debes seleccionar un torneo');
       return;
     }
 
     if (categoriaIdSeleccionada == null) {
-      mostrarMensaje(
-        'Debes seleccionar una categoría',
-      );
+      mostrarMensaje('Debes seleccionar una categoría');
       return;
     }
 
@@ -543,36 +460,43 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
     });
 
     try {
+      if (ModoCatalogoFirebase.activo) {
+        final seleccion = categoriasRegistradas.singleWhere(
+          (c) =>
+              c['id'] == categoriaIdSeleccionada &&
+              normalizar(c['torneo'].toString()) ==
+                  normalizar(torneoSeleccionado!),
+        );
+        await EquiposFirebase.agregarEquipo(
+          nombre: nombre,
+          torneo: seleccion['torneo'].toString(),
+          categoria: seleccion['categoria'].toString(),
+          categoriaId: seleccion['id'].toString(),
+          jugadores: jugadores,
+        );
+        if (!mounted) return;
+        Navigator.pop(context);
+        return;
+      }
       final prefs = SharedPreferencesAsync();
 
       // Comprobar que la categoría siga
       // disponible en los datos guardados.
-      final datosCategorias =
-      await prefs.getString(
-        claveCategorias,
-      );
+      final datosCategorias = await prefs.getString(claveCategorias);
 
-      final listaCategorias =
-      (jsonDecode(datosCategorias ?? '[]') as List)
-          .map(
-            (item) => Map<String, dynamic>.from(
-          item as Map,
-        ),
-      )
+      final listaCategorias = (jsonDecode(datosCategorias ?? '[]') as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
 
       Map<String, dynamic>? seleccion;
 
       for (final registro in listaCategorias) {
-        final id =
-            registro['id']?.toString() ?? '';
+        final id = registro['id']?.toString() ?? '';
 
-        final torneo =
-            registro['torneo']?.toString() ?? '';
+        final torneo = registro['torneo']?.toString() ?? '';
 
         if (id == categoriaIdSeleccionada &&
-            normalizar(torneo) ==
-                normalizar(torneoSeleccionado!)) {
+            normalizar(torneo) == normalizar(torneoSeleccionado!)) {
           seleccion = registro;
           break;
         }
@@ -581,65 +505,45 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
       if (seleccion == null) {
         mostrarMensaje(
           'La categoría seleccionada '
-              'ya no está disponible',
+          'ya no está disponible',
         );
         return;
       }
 
-      final torneo =
-          seleccion['torneo']?.toString().trim() ??
-              '';
+      final torneo = seleccion['torneo']?.toString().trim() ?? '';
 
-      final categoria =
-          seleccion['categoria']
-              ?.toString()
-              .trim() ??
-              '';
+      final categoria = seleccion['categoria']?.toString().trim() ?? '';
 
       if (torneo.isEmpty || categoria.isEmpty) {
-        mostrarMensaje(
-          'El torneo o la categoría no son válidos',
-        );
+        mostrarMensaje('El torneo o la categoría no son válidos');
         return;
       }
 
       // Cargar los equipos anteriores.
-      final datosEquipos =
-      await prefs.getString('equipos');
+      final datosEquipos = await prefs.getString('equipos');
 
-      final equipos =
-      (jsonDecode(datosEquipos ?? '[]') as List)
-          .map(
-            (item) => Map<String, dynamic>.from(
-          item as Map,
-        ),
-      )
+      final equipos = (jsonDecode(datosEquipos ?? '[]') as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
 
       // Permitir nombres iguales en
       // torneos o categorías diferentes.
       final existe = equipos.any((equipo) {
-        final nombreExistente =
-            equipo['nombre']?.toString() ?? '';
+        final nombreExistente = equipo['nombre']?.toString() ?? '';
 
-        final torneoExistente =
-            equipo['torneo']?.toString() ?? '';
+        final torneoExistente = equipo['torneo']?.toString() ?? '';
 
-        final categoriaExistente =
-            equipo['categoria']?.toString() ?? '';
+        final categoriaExistente = equipo['categoria']?.toString() ?? '';
 
-        return normalizar(nombreExistente) ==
-            normalizar(nombre) &&
-            normalizar(torneoExistente) ==
-                normalizar(torneo) &&
-            normalizar(categoriaExistente) ==
-                normalizar(categoria);
+        return normalizar(nombreExistente) == normalizar(nombre) &&
+            normalizar(torneoExistente) == normalizar(torneo) &&
+            normalizar(categoriaExistente) == normalizar(categoria);
       });
 
       if (existe) {
         mostrarMensaje(
           'Ya existe "$nombre" en $torneo, '
-              'categoría $categoria',
+          'categoría $categoria',
         );
         return;
       }
@@ -651,23 +555,17 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
         'nombre': nombre,
         'torneo': torneo,
         'categoria': categoria,
-        'categoriaId':
-        seleccion['id']?.toString(),
+        'categoriaId': seleccion['id']?.toString(),
         'jugadores': jugadores,
       });
 
-      await prefs.setString(
-        'equipos',
-        jsonEncode(equipos),
-      );
+      await prefs.setString('equipos', jsonEncode(equipos));
 
       if (!mounted) return;
 
       Navigator.pop(context);
     } catch (e) {
-      mostrarMensaje(
-        'No se pudo guardar el equipo: $e',
-      );
+      mostrarMensaje('No se pudo guardar el equipo: $e');
     } finally {
       if (mounted) {
         setState(() {
@@ -685,20 +583,15 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
     return Card(
       color: Colors.white,
       elevation: 0,
-      margin: const EdgeInsets.only(
-        bottom: 10,
-      ),
+      margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(
-          color: Color(0xFFE4C5A6),
-        ),
+        side: const BorderSide(color: Color(0xFFE4C5A6)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
-          crossAxisAlignment:
-          CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
@@ -734,11 +627,9 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
                     decoration: InputDecoration(
                       labelText: 'N.º',
                       filled: true,
-                      fillColor:
-                      const Color(0xFFF8F7F5),
+                      fillColor: const Color(0xFFF8F7F5),
                       border: OutlineInputBorder(
-                        borderRadius:
-                        BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(9),
                       ),
                     ),
                   ),
@@ -749,16 +640,13 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
                 Expanded(
                   child: TextField(
                     controller: nombres[indice],
-                    textCapitalization:
-                    TextCapitalization.words,
+                    textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(
                       labelText: 'Nombre del jugador',
                       filled: true,
-                      fillColor:
-                      const Color(0xFFF8F7F5),
+                      fillColor: const Color(0xFFF8F7F5),
                       border: OutlineInputBorder(
-                        borderRadius:
-                        BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(9),
                       ),
                     ),
                   ),
@@ -778,11 +666,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
   Widget crearEncabezado() {
     return Column(
       children: [
-        const Icon(
-          Icons.shield_outlined,
-          size: 55,
-          color: ArenaColores.dorado,
-        ),
+        const Icon(Icons.shield_outlined, size: 55, color: ArenaColores.dorado),
 
         const SizedBox(height: 12),
 
@@ -795,28 +679,19 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
         const SizedBox(height: 12),
 
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 12,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
             color: const Color(0xD91B0505),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: const Color(0x80FFD36B),
-            ),
+            border: Border.all(color: const Color(0x80FFD36B)),
           ),
           child: const Text(
             'Selecciona el torneo y la categoría. '
-                'Registra hasta 20 jugadores. '
-                'No es obligatorio llenar todos '
-                'los espacios.',
+            'Registra hasta 20 jugadores. '
+            'No es obligatorio llenar todos '
+            'los espacios.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              height: 1.4,
-            ),
+            style: TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
           ),
         ),
       ],
@@ -830,8 +705,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
   Widget crearFormulario() {
     return ArenaPanel(
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // SELECTORES EN LA CABECERA
           cabeceraDatosEquipo(),
@@ -840,9 +714,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
             const SizedBox(height: 12),
 
             const Center(
-              child: CircularProgressIndicator(
-                color: ArenaColores.rojo,
-              ),
+              child: CircularProgressIndicator(color: ArenaColores.rojo),
             ),
           ],
 
@@ -851,9 +723,7 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
 
             Text(
               errorCategorias!,
-              style: const TextStyle(
-                color: ArenaColores.rojo,
-              ),
+              style: const TextStyle(color: ArenaColores.rojo),
             ),
 
             TextButton.icon(
@@ -870,8 +740,8 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
 
             const Text(
               'No hay categorías registradas. '
-                  'Primero registra un torneo y '
-                  'su categoría en AGREGAR CATEGORÍA.',
+              'Primero registra un torneo y '
+              'su categoría en AGREGAR CATEGORÍA.',
               style: TextStyle(
                 color: ArenaColores.rojo,
                 fontWeight: FontWeight.w600,
@@ -884,37 +754,27 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
 
           TextField(
             controller: nombreEquipo,
-            textCapitalization:
-            TextCapitalization.words,
+            textCapitalization: TextCapitalization.words,
             decoration: InputDecoration(
               labelText: 'Nombre del equipo',
-              prefixIcon: const Icon(
-                Icons.shield,
-                color: ArenaColores.rojo,
-              ),
+              prefixIcon: const Icon(Icons.shield, color: ArenaColores.rojo),
               filled: true,
               fillColor: Colors.white,
               border: OutlineInputBorder(
-                borderRadius:
-                BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
 
           const SizedBox(height: 26),
 
-          const Divider(
-            color: Color(0xFFD9B48F),
-          ),
+          const Divider(color: Color(0xFFD9B48F)),
 
           const SizedBox(height: 14),
 
           const Row(
             children: [
-              Icon(
-                Icons.groups,
-                color: ArenaColores.rojo,
-              ),
+              Icon(Icons.groups, color: ArenaColores.rojo),
 
               SizedBox(width: 10),
 
@@ -942,30 +802,21 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
               if (ancho < 700) {
                 return Column(
                   children: [
-                    for (int i = 0;
-                    i < maxJugadores;
-                    i++)
-                      crearCampoJugador(i),
+                    for (int i = 0; i < maxJugadores; i++) crearCampoJugador(i),
                   ],
                 );
               }
 
               const separacion = 14.0;
 
-              final anchoTarjeta =
-                  (ancho - separacion) / 2;
+              final anchoTarjeta = (ancho - separacion) / 2;
 
               return Wrap(
                 spacing: separacion,
                 runSpacing: 4,
                 children: [
-                  for (int i = 0;
-                  i < maxJugadores;
-                  i++)
-                    SizedBox(
-                      width: anchoTarjeta,
-                      child: crearCampoJugador(i),
-                    ),
+                  for (int i = 0; i < maxJugadores; i++)
+                    SizedBox(width: anchoTarjeta, child: crearCampoJugador(i)),
                 ],
               );
             },
@@ -976,27 +827,18 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
           // ==================================
           // GUARDAR EQUIPO
           // ==================================
-
           SizedBox(
             height: 58,
             child: ElevatedButton.icon(
-              onPressed:
-              guardando || cargandoCategorias
-                  ? null
-                  : guardarEquipo,
+              onPressed: guardando || cargandoCategorias ? null : guardarEquipo,
               style: ElevatedButton.styleFrom(
-                backgroundColor:
-                ArenaColores.negro,
-                foregroundColor:
-                ArenaColores.dorado,
-                disabledBackgroundColor:
-                Colors.grey,
+                backgroundColor: ArenaColores.negro,
+                foregroundColor: ArenaColores.dorado,
+                disabledBackgroundColor: Colors.grey,
                 elevation: 5,
-                shadowColor:
-                ArenaColores.rojo,
+                shadowColor: ArenaColores.rojo,
                 shape: RoundedRectangleBorder(
-                  borderRadius:
-                  BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(12),
                   side: const BorderSide(
                     color: ArenaColores.dorado,
                     width: 1.5,
@@ -1004,15 +846,11 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
                 ),
               ),
               icon: Icon(
-                guardando
-                    ? Icons.hourglass_top
-                    : Icons.save,
+                guardando ? Icons.hourglass_top : Icons.save,
                 size: 24,
               ),
               label: Text(
-                guardando
-                    ? 'GUARDANDO...'
-                    : 'GUARDAR EQUIPO',
+                guardando ? 'GUARDANDO...' : 'GUARDAR EQUIPO',
                 style: const TextStyle(
                   fontWeight: FontWeight.w900,
                   fontSize: 16,
@@ -1052,16 +890,12 @@ class _AgregarEquipoState extends State<AgregarEquipo> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ArenaBarraSuperior(
-        titulo: 'AGREGAR EQUIPO',
-      ),
+      appBar: const ArenaBarraSuperior(titulo: 'AGREGAR EQUIPO'),
 
       body: ArenaFondo(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: 1050,
-            ),
+            constraints: const BoxConstraints(maxWidth: 1050),
             child: ListView(
               padding: const EdgeInsets.all(18),
               children: [

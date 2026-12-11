@@ -7,6 +7,7 @@ import 'firma_dialog.dart';
 import 'bloques_faltas.dart';
 import 'selector_torneo_categoria.dart';
 import 'arena_estilo.dart';
+import 'control_disciplinario.dart';
 
 class CedulaTactil extends StatefulWidget {
   final Map<String, TextEditingController> campos;
@@ -28,6 +29,13 @@ class CedulaTactil extends StatefulWidget {
 
   final Future<void> Function() onEditarEquipos;
   final Future<void> Function() onEditarShootouts;
+  final String? Function(String lado, int numero)? bloqueoJugador;
+
+  // Marcador administrativo: independiente de los goles individuales.
+  final int? golesAdministrativosLocal;
+  final int? golesAdministrativosVisitante;
+  final Future<void> Function()? onEditarMarcador;
+
   // Opcional: el historial no proporciona este callback.
   final void Function(String lado, Map<String, dynamic> jugador)?
   onAgregarJugador;
@@ -49,6 +57,10 @@ class CedulaTactil extends StatefulWidget {
     required this.onFirmasActualizadas,
     required this.onEditarEquipos,
     required this.onEditarShootouts,
+    this.bloqueoJugador,
+    this.golesAdministrativosLocal,
+    this.golesAdministrativosVisitante,
+    this.onEditarMarcador,
     this.onAgregarJugador,
     required this.onFaltasBloquesActualizadas,
     required this.onMarcasVisualesActualizadas,
@@ -77,6 +89,17 @@ class _CedulaTactilState extends State<CedulaTactil> {
     'CRONOMETRISTA',
     'FIRMA VISITANTE',
   ];
+
+  bool get porDefault =>
+      widget.golesAdministrativosLocal != null &&
+      widget.golesAdministrativosVisitante != null;
+
+  int get marcadorLocal =>
+      porDefault ? widget.golesAdministrativosLocal! : contar('local', 'gol');
+
+  int get marcadorVisitante => porDefault
+      ? widget.golesAdministrativosVisitante!
+      : contar('visitante', 'gol');
 
   String dato(String clave) {
     return widget.campos[clave]?.text.trim() ?? '';
@@ -136,6 +159,46 @@ class _CedulaTactilState extends State<CedulaTactil> {
   // EDITAR DATOS GENERALES TOCANDO LA HOJA
   // =========================================
 
+  // Esperar también la animación de salida del modal antes de cambiar
+  // la hoja o abrir otro diálogo. Los campos se administran en el modal.
+  Future<T?> _dialogoSeguro<T>({
+    required BuildContext context,
+    required WidgetBuilder builder,
+    bool barrierDismissible = true,
+  }) async {
+    ModalRoute<dynamic>? ruta;
+    final resultado = await showDialog<T>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (dialogo) {
+        ruta = ModalRoute.of(dialogo);
+        return builder(dialogo);
+      },
+    );
+    final cerrando = ruta;
+    if (cerrando != null) await cerrando.completed;
+    return resultado;
+  }
+
+  Future<T?> _modalSeguro<T>({
+    required BuildContext context,
+    required WidgetBuilder builder,
+    bool isScrollControlled = false,
+  }) async {
+    ModalRoute<dynamic>? ruta;
+    final resultado = await showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: isScrollControlled,
+      builder: (modal) {
+        ruta = ModalRoute.of(modal);
+        return builder(modal);
+      },
+    );
+    final cerrando = ruta;
+    if (cerrando != null) await cerrando.completed;
+    return resultado;
+  }
+
   Future<void> editarCampo(String clave, String titulo) async {
     if (clave == 'torneo' || clave == 'categoria') {
       await SelectorTorneoCategoria.seleccionar(
@@ -147,14 +210,17 @@ class _CedulaTactilState extends State<CedulaTactil> {
       return;
     }
 
-    final controlador = TextEditingController(text: dato(clave));
+    final textoInicial = dato(clave);
+    var textoEditado = textoInicial;
 
-    final resultado = await showDialog<String>(
+    final resultado = await _dialogoSeguro<String>(
       context: context,
       builder: (dialogo) => AlertDialog(
         title: Text('Editar $titulo'),
-        content: TextField(
-          controller: controlador,
+        scrollable: true,
+        content: TextFormField(
+          initialValue: textoInicial,
+          onChanged: (valor) => textoEditado = valor,
           autofocus: true,
           maxLines: clave == 'observaciones' ? 4 : 1,
           decoration: InputDecoration(
@@ -171,7 +237,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(dialogo, controlador.text);
+              Navigator.pop(dialogo, textoEditado);
             },
             child: const Text('GUARDAR'),
           ),
@@ -179,17 +245,12 @@ class _CedulaTactilState extends State<CedulaTactil> {
       ),
     );
 
-    if (!mounted) {
-      controlador.dispose();
-      return;
-    }
+    if (!mounted) return;
 
     if (resultado != null) {
       widget.campos[clave]?.text = resultado.trim();
       widget.onCamposActualizados();
     }
-
-    controlador.dispose();
   }
 
   // =========================================
@@ -214,7 +275,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
     final firmaAnterior = obtenerImagenFirma(clave);
 
     if (firmaAnterior != null) {
-      final accion = await showModalBottomSheet<String>(
+      final accion = await _modalSeguro<String>(
         context: context,
         builder: (modal) => SafeArea(
           child: Column(
@@ -364,6 +425,92 @@ class _CedulaTactilState extends State<CedulaTactil> {
   // REGISTRO TACTIL DE ACONTECIMIENTOS
   // =========================================
 
+  String? bloqueo(String lado, int? numero) =>
+      numero == null ? null : widget.bloqueoJugador?.call(lado, numero);
+
+  String? bloqueoFila(
+    String lado,
+    List<Map<String, dynamic>> plantilla,
+    int i,
+  ) => i < plantilla.length
+      ? bloqueo(lado, int.tryParse('${plantilla[i]['numero']}'))
+      : null;
+
+  List<Map<String, dynamic>> eventosConCambio(
+    Map<String, dynamic>? existente,
+    Map<String, dynamic> respuesta,
+  ) {
+    final lista = List<Map<String, dynamic>>.of(widget.eventos);
+    final indice = existente == null ? -1 : lista.indexOf(existente);
+    if (existente != null && indice < 0) {
+      throw const FormatException('El registro cambió. Vuelve a intentarlo.');
+    }
+    if (respuesta['_eliminar'] == true) {
+      if (indice >= 0) lista.removeAt(indice);
+    } else if (indice >= 0) {
+      lista[indice] = respuesta;
+    } else {
+      lista.add(respuesta);
+    }
+    return ControlDisciplinario.reconciliarTarjetas(lista);
+  }
+
+  Future<String?> motivoRoja(Map<String, dynamic> roja) async {
+    final form = GlobalKey<FormState>();
+    var texto = (roja['causa'] ?? '').toString();
+    return _dialogoSeguro<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogo) => AlertDialog(
+        scrollable: true,
+        title: const Text('ROJA POR DOBLE AMARILLA'),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('#${roja['numero']} - ${roja['jugador']}'),
+              Text('${roja['periodo']} · Min. ${roja['minuto']}'),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: texto,
+                autofocus: true,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Motivo de la expulsión',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => texto = v.trim(),
+                validator: (v) => (v ?? '').trim().isEmpty
+                    ? 'Indica el motivo de la expulsión.'
+                    : null,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Para cambiar el jugador o anular esta roja, corrige las amarillas.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogo),
+            child: const Text('CANCELAR'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (form.currentState?.validate() ?? false) {
+                Navigator.pop(dialogo, texto.trim());
+              }
+            },
+            child: const Text('GUARDAR ROJA'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> editarEvento(
     String lado,
     String tipo, {
@@ -371,10 +518,45 @@ class _CedulaTactilState extends State<CedulaTactil> {
     int? numeroInicial,
     bool elegirTipoTarjeta = false,
   }) async {
-    final plantilla = jugadores(lado);
+    if (porDefault && (tipo == 'gol' || existente?['tipo'] == 'gol')) {
+      aviso(
+        'El partido está registrado por default. '
+        'Vuelve al marcador automático para registrar goles.',
+      );
+      return;
+    }
 
-    if (plantilla.isEmpty) {
-      aviso('Primero registra y carga los jugadores');
+    final idEquipoInicial = equipo(lado)?['id'];
+    final numeroAnterior = int.tryParse('${existente?['numero']}');
+    final impedimento = bloqueo(lado, numeroAnterior ?? numeroInicial);
+    if (impedimento != null && existente == null) {
+      aviso(impedimento);
+      return;
+    }
+    if (existente != null && ControlDisciplinario.rojaDerivada(existente)) {
+      if (impedimento != null) {
+        aviso(impedimento);
+        return;
+      }
+      final motivo = await motivoRoja(existente);
+      if (!mounted || motivo == null || equipo(lado)?['id'] != idEquipoInicial) {
+        return;
+      }
+      try {
+        widget.onEventosActualizados(
+          eventosConCambio(existente, {...existente, 'causa': motivo}),
+        );
+      } on FormatException catch (e) {
+        aviso(e.message);
+      }
+      return;
+    }
+    final plantilla = jugadores(lado)
+        .where((j) => bloqueo(lado, int.tryParse('${j['numero']}')) == null)
+        .toList();
+
+    if (plantilla.isEmpty && existente == null) {
+      aviso('No hay jugadores habilitados para registrar acontecimientos.');
       return;
     }
 
@@ -394,17 +576,13 @@ class _CedulaTactilState extends State<CedulaTactil> {
       numeroSeleccionado = null;
     }
 
-    final minuto = TextEditingController(
-      text: existente?['minuto']?.toString() ?? '',
-    );
-
-    final causa = TextEditingController(
-      text: existente?['causa']?.toString() ?? '',
-    );
+    final minutoInicial = existente?['minuto']?.toString() ?? '';
+    var minutoTexto = minutoInicial;
+    var causaTexto = existente?['causa']?.toString() ?? '';
 
     String? error;
 
-    final respuesta = await showModalBottomSheet<Map<String, dynamic>>(
+    final respuesta = await _modalSeguro<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
       builder: (modal) => StatefulBuilder(
@@ -499,8 +677,9 @@ class _CedulaTactilState extends State<CedulaTactil> {
                   ),
 
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: minuto,
+                  TextFormField(
+                    initialValue: minutoInicial,
+                    onChanged: (valor) => minutoTexto = valor,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: 'Minuto',
@@ -511,8 +690,9 @@ class _CedulaTactilState extends State<CedulaTactil> {
                   if (tipoSeleccionado == 'amarilla' ||
                       tipoSeleccionado == 'roja') ...[
                     const SizedBox(height: 14),
-                    TextField(
-                      controller: causa,
+                    TextFormField(
+                      initialValue: causaTexto,
+                      onChanged: (valor) => causaTexto = valor,
                       decoration: const InputDecoration(
                         labelText: 'Causa de la tarjeta',
                         border: OutlineInputBorder(),
@@ -531,7 +711,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
                     icon: const Icon(Icons.check),
                     label: const Text('GUARDAR REGISTRO'),
                     onPressed: () {
-                      final valorMinuto = int.tryParse(minuto.text.trim());
+                      final valorMinuto = int.tryParse(minutoTexto.trim());
 
                       if (numeroSeleccionado == null ||
                           valorMinuto == null ||
@@ -546,7 +726,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
 
                       if ((tipoSeleccionado == 'amarilla' ||
                               tipoSeleccionado == 'roja') &&
-                          causa.text.trim().isEmpty) {
+                          causaTexto.trim().isEmpty) {
                         actualizarModal(() {
                           error = 'Indica la causa de la tarjeta.';
                         });
@@ -565,7 +745,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
 
                       final jugador = coincidencias.first;
 
-                      Navigator.pop(modal, {
+                      final candidato = <String, dynamic>{
                         'tipo': tipoSeleccionado,
                         'lado': lado,
                         'equipoId': equipo(lado)?['id'].toString(),
@@ -576,9 +756,21 @@ class _CedulaTactilState extends State<CedulaTactil> {
                         'causa':
                             tipoSeleccionado == 'amarilla' ||
                                 tipoSeleccionado == 'roja'
-                            ? causa.text.trim()
+                            ? causaTexto.trim()
                             : '',
-                      });
+                      };
+                      final impedimento = bloqueo(lado, numeroSeleccionado);
+                      if (impedimento != null) {
+                        actualizarModal(() => error = impedimento);
+                        return;
+                      }
+                      try {
+                        eventosConCambio(existente, candidato);
+                      } on FormatException catch (e) {
+                        actualizarModal(() => error = e.message);
+                        return;
+                      }
+                      Navigator.pop(modal, candidato);
                     },
                   ),
 
@@ -605,32 +797,49 @@ class _CedulaTactilState extends State<CedulaTactil> {
       ),
     );
 
-    if (!mounted || respuesta == null) {
-      minuto.dispose();
-      causa.dispose();
+    if (!mounted ||
+        respuesta == null ||
+        equipo(lado)?['id'] != idEquipoInicial) {
       return;
     }
 
-    final actualizados = widget.eventos
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-
-    final indice = existente == null ? -1 : widget.eventos.indexOf(existente);
-
-    if (respuesta['_eliminar'] == true) {
-      if (indice >= 0) {
-        actualizados.removeAt(indice);
-      }
-    } else if (indice >= 0) {
-      actualizados[indice] = respuesta;
-    } else {
-      actualizados.add(respuesta);
+    if (porDefault && respuesta['tipo'] == 'gol') {
+      aviso('Un partido por default no admite goles individuales.');
+      return;
     }
 
-    widget.onEventosActualizados(actualizados);
-
-    minuto.dispose();
-    causa.dispose();
+    try {
+      final actualizados = eventosConCambio(existente, respuesta);
+      final anteriores = widget.eventos
+          .where(ControlDisciplinario.rojaDerivada)
+          .map(ControlDisciplinario.clave)
+          .toSet();
+      final nuevas = actualizados
+          .where(ControlDisciplinario.rojaDerivada)
+          .map(ControlDisciplinario.clave)
+          .toSet();
+      final idEquipo = equipo(lado)?['id'];
+      for (final roja in actualizados.where(
+        ControlDisciplinario.rojaDerivada,
+      )) {
+        if (anteriores.contains(ControlDisciplinario.clave(roja))) continue;
+        final motivo = await motivoRoja(roja);
+        if (!mounted || equipo(lado)?['id'] != idEquipo) return;
+        if (motivo != null) roja['causa'] = motivo;
+      }
+      widget.onEventosActualizados(actualizados);
+      if (anteriores.difference(nuevas).isNotEmpty) {
+        aviso('Roja por doble amarilla retirada tras corregir las tarjetas.');
+      } else if (actualizados.any(
+        (e) =>
+            ControlDisciplinario.rojaDerivada(e) &&
+            (e['causa'] ?? '').toString().trim().isEmpty,
+      )) {
+        aviso('Completa el motivo de la roja antes de guardar la cédula.');
+      }
+    } on FormatException catch (e) {
+      aviso(e.message);
+    }
   }
 
   String periodoCorto(dynamic valor) {
@@ -648,25 +857,44 @@ class _CedulaTactilState extends State<CedulaTactil> {
     bool negrita = false,
     TextAlign alineacion = TextAlign.center,
     VoidCallback? tocar,
+    String? suspendido,
+    bool mostrarCandado = false,
   }) {
     return InkWell(
-      onTap: tocar,
+      onTap: suspendido == null ? tocar : () => aviso(suspendido),
       child: Container(
         constraints: const BoxConstraints(minHeight: 24),
         alignment: Alignment.center,
-        color: tocar == null ? null : const Color(0xFFEAF7EE),
+        color: suspendido != null
+            ? const Color(0xFFFFDADA)
+            : tocar == null
+            ? null
+            : const Color(0xFFEAF7EE),
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-        child: Text(
-          texto,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: alineacion,
-          style: TextStyle(
-            fontSize: 9,
-            color: Colors.black,
-            fontWeight: negrita ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
+        child: suspendido != null && mostrarCandado
+            ? Tooltip(
+                message: suspendido,
+                child: const Icon(
+                  Icons.lock,
+                  size: 12,
+                  color: Color(0xFFA51010),
+                ),
+              )
+            : Text(
+                texto,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: alineacion,
+                style: TextStyle(
+                  fontSize: 9,
+                  color: suspendido == null
+                      ? Colors.black
+                      : const Color(0xFFA51010),
+                  fontWeight: negrita || suspendido != null
+                      ? FontWeight.bold
+                      : FontWeight.normal,
+                ),
+              ),
       ),
     );
   }
@@ -866,7 +1094,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
       );
     }
 
-    final respuesta = await showDialog<Map<String, dynamic>>(
+    final respuesta = await _dialogoSeguro<Map<String, dynamic>>(
       context: context,
       builder: (dialogo) => Dialog(
         backgroundColor: Colors.transparent,
@@ -1162,14 +1390,19 @@ class _CedulaTactilState extends State<CedulaTactil> {
                 children: [
                   celda(
                     '${i + 1}',
+                    suspendido: bloqueoFila(lado, plantilla, i),
                     tocar: tocarFilaVacia(lado, i, plantilla.length),
                   ),
                   celda(
                     i < plantilla.length ? '${plantilla[i]['numero']}' : '',
+                    suspendido: bloqueoFila(lado, plantilla, i),
                     tocar: tocarFilaVacia(lado, i, plantilla.length),
                   ),
                   celda(
-                    i < plantilla.length ? '${plantilla[i]['nombre']}' : '',
+                    i < plantilla.length
+                        ? '${plantilla[i]['nombre']}${bloqueoFila(lado, plantilla, i) != null ? ' · SUSP.' : ''}'
+                        : '',
+                    suspendido: bloqueoFila(lado, plantilla, i),
                     alineacion: TextAlign.left,
                     tocar: i < plantilla.length
                         ? () => editarEvento(
@@ -1186,6 +1419,8 @@ class _CedulaTactilState extends State<CedulaTactil> {
                       i < plantilla.length
                           ? '${contar(lado, tipo, numero: int.tryParse('${plantilla[i]['numero']}'))}'
                           : '',
+                      suspendido: bloqueoFila(lado, plantilla, i),
+                      mostrarCandado: true,
                       tocar: i < plantilla.length
                           ? () => editarEvento(
                               lado,
@@ -1518,6 +1753,16 @@ class _CedulaTactilState extends State<CedulaTactil> {
   }
 
   Widget marcador() {
+    final textoMarcador = Text(
+      '$marcadorLocal - $marcadorVisitante',
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        fontSize: 19,
+        fontWeight: FontWeight.bold,
+        color: Colors.black,
+      ),
+    );
+
     return Row(
       children: [
         Expanded(
@@ -1526,20 +1771,33 @@ class _CedulaTactilState extends State<CedulaTactil> {
             tocar: widget.onEditarEquipos,
           ),
         ),
-        Container(
-          width: 95,
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          padding: const EdgeInsets.all(7),
-          decoration: BoxDecoration(border: Border.all(color: Colors.black87)),
-          child: Text(
-            '${contar('local', 'gol')} - '
-            '${contar('visitante', 'gol')}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onEditarMarcador,
+          child: Container(
+            width: 95,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.black87),
             ),
+            child: porDefault
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      textoMarcador,
+                      const Text(
+                        'POR DEFAULT',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 8,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.black,
+                        ),
+                      ),
+                    ],
+                  )
+                : textoMarcador,
           ),
         ),
         Expanded(
@@ -1635,6 +1893,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
               equipoVisitante: widget.equipoVisitante,
 
               faltas: widget.faltasBloques,
+              bloqueoJugador: widget.bloqueoJugador,
               marcasVisuales: widget.marcasVisuales,
 
               onFaltasActualizadas: widget.onFaltasBloquesActualizadas,
@@ -1661,7 +1920,7 @@ class _CedulaTactilState extends State<CedulaTactil> {
             const SizedBox(height: 12),
 
             const Text(
-              'CÉDULA INTERACTIVA EN DESARROLLO',
+              'CÉDULA FÚTBOL 7',
               style: TextStyle(fontSize: 9, color: Colors.black54),
             ),
           ],
@@ -1678,9 +1937,28 @@ class _CedulaTactilState extends State<CedulaTactil> {
             .clamp(720.0, 850.0)
             .toDouble();
 
-        final anchoContenedor = espacio.maxWidth > anchoHoja + 16
+        final anchoOriginal = anchoHoja + 16;
+
+        // Ajustar proporcionalmente la hoja en pantallas estrechas.
+        // Se conserva el ancho interno de las tablas y el toque.
+        if (espacio.maxWidth < anchoOriginal) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: SizedBox(width: anchoOriginal, child: hoja(anchoHoja)),
+              ),
+            ),
+          );
+        }
+
+        // Mantener la presentación original en pantallas grandes
+        // y en el historial, incluida la captura para exportar PDF.
+        final anchoContenedor = espacio.maxWidth > anchoOriginal
             ? espacio.maxWidth
-            : anchoHoja + 16;
+            : anchoOriginal;
 
         return SingleChildScrollView(
           child: SingleChildScrollView(

@@ -13,22 +13,65 @@ import 'package:printing/printing.dart';
 
 import 'arena_estilo.dart';
 import 'motor_tablas.dart';
+import 'motor_expulsiones.dart';
 
 // ==============================================
 // EXPORTACIÓN E IMPRESIÓN - ARENA MOUSTACHE
+// POSICIONES, GOLEO Y EXPULSADOS
 // ==============================================
 
 class ExportarTablaPng extends StatefulWidget {
   final String torneo;
   final String categoria;
+
   final List<FilaTabla> filas;
+  final List<GolesJugadorPartido>? filasGoleo;
+  final List<SancionArena>? filasExpulsados;
+  final String? jornadaExpulsados;
+
+  // ============================================
+  // CONSTRUCTOR ORIGINAL: TABLA DE POSICIONES
+  // ============================================
 
   const ExportarTablaPng({
     super.key,
     required this.torneo,
     required this.categoria,
     required this.filas,
-  });
+  }) : filasGoleo = null,
+       filasExpulsados = null,
+       jornadaExpulsados = null;
+
+  // ============================================
+  // CONSTRUCTOR: GOLEO INDIVIDUAL
+  // ============================================
+
+  const ExportarTablaPng.goleo({
+    super.key,
+    required this.torneo,
+    required this.categoria,
+    required List<GolesJugadorPartido> goleadores,
+  }) : filas = const [],
+       filasGoleo = goleadores,
+       filasExpulsados = null,
+       jornadaExpulsados = null;
+
+  const ExportarTablaPng.expulsados({
+    super.key,
+    required this.torneo,
+    required this.categoria,
+    required List<SancionArena> sanciones,
+    this.jornadaExpulsados,
+  }) : filas = const [],
+       filasGoleo = null,
+       filasExpulsados = sanciones;
+
+  bool get esExpulsados => filasExpulsados != null;
+
+  bool get esGoleo => filasGoleo != null;
+
+  int get cantidad =>
+      filasExpulsados?.length ?? filasGoleo?.length ?? filas.length;
 
   @override
   State<ExportarTablaPng> createState() => _ExportarTablaPngState();
@@ -46,6 +89,7 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
   @override
   void initState() {
     super.initState();
+
     fecha = DateTime.now();
     imagen = generar();
   }
@@ -54,6 +98,9 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
     torneo: widget.torneo,
     categoria: widget.categoria,
     filas: widget.filas,
+    filasGoleo: widget.filasGoleo,
+    filasExpulsados: widget.filasExpulsados,
+    jornadaExpulsados: widget.jornadaExpulsados,
     fecha: fecha,
   );
 
@@ -65,10 +112,18 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
     return limpio.substring(0, math.min(limpio.length, 60));
   }
 
-  String get nombreArchivo =>
-      'Arena_${nombreSeguro(widget.torneo)}_'
-      '${nombreSeguro(widget.categoria)}_'
-      '${_fechaArchivo(fecha)}';
+  String get nombreArchivo {
+    final prefijo = widget.esExpulsados
+        ? 'Arena_Expulsados_'
+        : widget.esGoleo
+        ? 'Arena_Goleo_'
+        : 'Arena_';
+
+    return '$prefijo'
+        '${nombreSeguro(widget.torneo)}_'
+        '${nombreSeguro(widget.categoria)}_'
+        '${_fechaArchivo(fecha)}';
+  }
 
   void mensaje(String texto) {
     if (!mounted) return;
@@ -129,7 +184,9 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
     setState(() => imprimiendo = true);
 
     try {
-      const formato = PdfPageFormat.letter;
+      final formato = widget.esExpulsados && resultado.ancho > resultado.alto
+          ? PdfPageFormat.letter.landscape
+          : PdfPageFormat.letter;
       const margen = 10.0 * PdfPageFormat.mm;
 
       final anchoDisponible = formato.width - margen * 2;
@@ -140,8 +197,8 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
 
       final imagenPdf = pw.MemoryImage(resultado.bytes);
 
-      // Calcular el tamaño proporcional de la imagen.
-      // Se ajusta tanto al ancho como al alto de la hoja.
+      // Ajuste proporcional al ancho y alto.
+      // Se conserva la imagen completa.
 
       final escala = math.min(
         anchoDisponible / resultado.ancho,
@@ -149,6 +206,7 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
       );
 
       final anchoImagen = resultado.ancho * escala;
+
       final altoImagen = resultado.alto * escala;
 
       documento.addPage(
@@ -172,8 +230,8 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
 
       if (!mounted) return;
 
-      // Abrir directamente el diálogo de impresión.
-      // No se utiliza ninguna función de compartir.
+      // Abrir directamente el diálogo
+      // de impresión, sin compartir.
 
       await Printing.layoutPdf(
         name: '$nombreArchivo.pdf',
@@ -220,7 +278,9 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icono, size: 21),
+
               const SizedBox(width: 8),
+
               Text(
                 texto,
                 style: const TextStyle(
@@ -266,7 +326,9 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
                           '${snapshot.error ?? "Sin imagen"}',
                           textAlign: TextAlign.center,
                         ),
+
                         const SizedBox(height: 12),
+
                         ElevatedButton(
                           onPressed: () {
                             setState(() {
@@ -283,7 +345,14 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
             }
 
             final resultado = snapshot.data!;
+
             final ocupado = descargando || imprimiendo;
+
+            final unidad = widget.esExpulsados
+                ? (widget.cantidad == 1 ? 'expulsión' : 'expulsiones')
+                : widget.esGoleo
+                ? (widget.cantidad == 1 ? 'goleador' : 'goleadores')
+                : 'equipos';
 
             return SafeArea(
               child: Column(
@@ -301,18 +370,22 @@ class _ExportarTablaPngState extends State<ExportarTablaPng> {
                                 tamano: 20,
                                 dorado: true,
                               ),
+
                               const SizedBox(height: 8),
+
                               Text(
                                 '${resultado.ancho} × '
                                 '${resultado.alto} px · '
-                                '${widget.filas.length} equipos',
+                                '${widget.cantidad} $unidad',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
+
                               const SizedBox(height: 12),
+
                               Image.memory(
                                 resultado.bytes,
                                 width: double.infinity,
@@ -406,7 +479,7 @@ class _ImagenTabla {
 }
 
 // ==============================================
-// GENERADOR DE LA TABLA PROFESIONAL
+// GENERADOR DE TABLAS PROFESIONALES
 // ==============================================
 
 class _GeneradorTabla {
@@ -415,6 +488,7 @@ class _GeneradorTabla {
   static const double ancho = 1200;
   static const double margen = 40;
   static const double anchoTabla = ancho - margen * 2;
+
   static const double altoFila = 64;
 
   // ==============================================
@@ -430,6 +504,7 @@ class _GeneradorTabla {
 
     try {
       final frame = await codec.getNextFrame();
+
       return frame.image;
     } finally {
       codec.dispose();
@@ -585,6 +660,442 @@ class _GeneradorTabla {
   }
 
   // ==============================================
+  // DIBUJAR ENCABEZADOS DE COLUMNAS
+  // ==============================================
+
+  static void _columnas(
+    Canvas canvas,
+    List<String> titulos,
+    List<double> anchos, {
+    required Set<int> columnasIzquierda,
+  }) {
+    _rect(
+      canvas,
+      const Rect.fromLTWH(margen, 308, anchoTabla, 62),
+      const Color(0xFF101012),
+    );
+
+    var x = margen;
+
+    for (var i = 0; i < titulos.length; i++) {
+      _texto(
+        canvas,
+        titulos[i],
+        Rect.fromLTWH(x + 7, 308, anchos[i] - 14, 62),
+        tamano: 21,
+        color: dorado,
+        peso: FontWeight.w900,
+        alineacion: columnasIzquierda.contains(i)
+            ? TextAlign.left
+            : TextAlign.center,
+      );
+
+      x += anchos[i];
+    }
+  }
+
+  // ==============================================
+  // DIBUJAR TABLA DE POSICIONES
+  // DISEÑO Y ESTADÍSTICAS ORIGINALES
+  // ==============================================
+
+  static void _dibujarPosiciones(Canvas canvas, List<FilaTabla> filas) {
+    const titulos = [
+      'POS',
+      'EQUIPO',
+      'PJ',
+      'PG',
+      'PE',
+      'PP',
+      'GF',
+      'GC',
+      'DG',
+      'PTS',
+    ];
+
+    const anchos = [
+      80.0,
+      320.0,
+      86.0,
+      86.0,
+      86.0,
+      86.0,
+      86.0,
+      86.0,
+      92.0,
+      112.0,
+    ];
+
+    const inicioFilas = 370.0;
+
+    _columnas(canvas, titulos, anchos, columnasIzquierda: const {1});
+
+    // CATEGORÍA SIN EQUIPOS
+
+    if (filas.isEmpty) {
+      _texto(
+        canvas,
+        'No hay equipos registrados '
+        'en esta categoría.',
+        const Rect.fromLTWH(65, inicioFilas, anchoTabla - 50, altoFila),
+        tamano: 24,
+        color: Colors.white70,
+      );
+    }
+
+    for (var i = 0; i < filas.length; i++) {
+      final f = filas[i];
+
+      final y = inicioFilas + i * altoFila;
+
+      final rect = Rect.fromLTWH(margen, y, anchoTabla, altoFila);
+
+      // PRIMEROS CUATRO LUGARES
+
+      if (f.clasificado) {
+        _degradado(canvas, rect, const [
+          Color(0xFF393022),
+          Color(0xFF252226),
+          Color(0xFF18191D),
+        ]);
+
+        _rect(canvas, Rect.fromLTWH(margen, y, 5, altoFila), dorado);
+      } else {
+        _rect(
+          canvas,
+          rect,
+          i.isEven ? const Color(0xFF18191D) : const Color(0xFF202126),
+        );
+      }
+
+      canvas.drawLine(
+        Offset(margen, y + altoFila),
+        Offset(ancho - margen, y + altoFila),
+        Paint()..color = const Color(0x554E4231),
+      );
+
+      final dg = f.diferenciaGoles;
+
+      final valores = [
+        '${f.posicion}',
+        f.nombre.toUpperCase(),
+        '${f.jugados}',
+        '${f.ganados}',
+        '${f.empatados}',
+        '${f.perdidos}',
+        '${f.golesFavor}',
+        '${f.golesContra}',
+        dg > 0 ? '+$dg' : '$dg',
+        '${f.puntos}',
+      ];
+
+      var x = margen;
+
+      for (var j = 0; j < valores.length; j++) {
+        final w = anchos[j];
+
+        var color = j == 1 && f.clasificado
+            ? const Color(0xFFF0E5CA)
+            : Colors.white;
+
+        // INSIGNIA DE POSICIÓN
+
+        if (j == 0) {
+          final insignia = Rect.fromLTWH(x + 17, y + 10, w - 34, altoFila - 20);
+
+          if (f.clasificado) {
+            _degradado(canvas, insignia, const [
+              Color(0xFFFFF2C0),
+              Color(0xFFA97B2E),
+            ], radio: 8);
+
+            color = Colors.black;
+          } else {
+            _rect(canvas, insignia, const Color(0xFF36383E), radio: 8);
+          }
+        }
+
+        // PUNTOS DESTACADOS
+
+        if (j == 9) {
+          _rect(
+            canvas,
+            Rect.fromLTWH(x + 12, y + 9, w - 24, altoFila - 18),
+            const Color(0xFF171519),
+            radio: 8,
+            borde: f.clasificado ? dorado : const Color(0xFF505158),
+          );
+
+          color = f.clasificado ? dorado : Colors.white;
+        }
+
+        // CONTENIDO DE CADA CELDA
+
+        _texto(
+          canvas,
+          valores[j],
+          Rect.fromLTWH(
+            x +
+                (j == 0
+                    ? 18
+                    : j == 9
+                    ? 15
+                    : 7),
+            y + 5,
+            w -
+                (j == 0
+                    ? 36
+                    : j == 9
+                    ? 30
+                    : 14),
+            altoFila - 10,
+          ),
+          tamano: j == 9 ? 27 : 23,
+          peso: j == 0 || j == 1 || j == 9 ? FontWeight.w900 : FontWeight.w600,
+          color: color,
+          alineacion: j == 1 ? TextAlign.left : TextAlign.center,
+          lineas: j == 1 ? 2 : 1,
+        );
+
+        x += w;
+      }
+    }
+  }
+
+  // ==============================================
+  // DIBUJAR GOLEO INDIVIDUAL
+  // TOP 5 GOLEADORES
+  // ==============================================
+
+  static void _dibujarGoleo(Canvas canvas, List<GolesJugadorPartido> filas) {
+    const titulos = ['POS', 'NOMBRE', 'EQUIPO', 'GOLES ANOTADOS'];
+
+    const anchos = [120.0, 460.0, 330.0, 210.0];
+
+    const inicioFilas = 370.0;
+
+    _columnas(canvas, titulos, anchos, columnasIzquierda: const {1, 2});
+
+    // SIN GOLEADORES REGISTRADOS
+
+    if (filas.isEmpty) {
+      _texto(
+        canvas,
+        'No hay goles individuales registrados.',
+        const Rect.fromLTWH(65, inicioFilas, anchoTabla - 50, altoFila),
+        tamano: 24,
+        color: Colors.white70,
+      );
+    }
+
+    // ============================================
+    // GOLEADORES EN EL ORDEN OFICIAL DEL MOTOR
+    // ============================================
+
+    for (var i = 0; i < filas.length; i++) {
+      final jugador = filas[i];
+
+      final posicion = i + 1;
+      final lider = i == 0;
+
+      final y = inicioFilas + i * altoFila;
+
+      final rect = Rect.fromLTWH(margen, y, anchoTabla, altoFila);
+
+      // DESTACAR PRIMER LUGAR
+
+      if (lider) {
+        _degradado(canvas, rect, const [
+          Color(0xFF393022),
+          Color(0xFF252226),
+          Color(0xFF18191D),
+        ]);
+
+        _rect(canvas, Rect.fromLTWH(margen, y, 5, altoFila), dorado);
+      } else {
+        _rect(
+          canvas,
+          rect,
+          i.isEven ? const Color(0xFF18191D) : const Color(0xFF202126),
+        );
+      }
+
+      canvas.drawLine(
+        Offset(margen, y + altoFila),
+        Offset(ancho - margen, y + altoFila),
+        Paint()..color = const Color(0x554E4231),
+      );
+
+      // ==========================================
+      // POSICIÓN: INSIGNIA METÁLICA DORADA
+      // ==========================================
+
+      const anchoInsignia = 48.0;
+
+      final insignia = Rect.fromLTWH(
+        margen + (anchos[0] - anchoInsignia) / 2,
+        y + 8,
+        anchoInsignia,
+        48,
+      );
+
+      _degradado(canvas, insignia, const [
+        Color(0xFFFFF2C0),
+        Color(0xFFE1B85C),
+        Color(0xFFA97B2E),
+      ], radio: 8);
+
+      _texto(
+        canvas,
+        '$posicion',
+        insignia,
+        tamano: 27,
+        color: Colors.black,
+        peso: FontWeight.w900,
+      );
+
+      // ==========================================
+      // NOMBRE DEL GOLEADOR
+      // ==========================================
+
+      var x = margen + anchos[0];
+
+      _texto(
+        canvas,
+        jugador.nombre.toUpperCase(),
+        Rect.fromLTWH(x + 7, y + 5, anchos[1] - 14, altoFila - 10),
+        tamano: 25,
+        color: lider ? const Color(0xFFF0E5CA) : Colors.white,
+        peso: FontWeight.w900,
+        alineacion: TextAlign.left,
+        lineas: 2,
+      );
+
+      // ==========================================
+      // EQUIPO
+      // ==========================================
+
+      x += anchos[1];
+
+      _texto(
+        canvas,
+        jugador.equipo.toUpperCase(),
+        Rect.fromLTWH(x + 7, y + 5, anchos[2] - 14, altoFila - 10),
+        tamano: 24,
+        color: Colors.white,
+        peso: FontWeight.w600,
+        alineacion: TextAlign.left,
+        lineas: 2,
+      );
+
+      // ==========================================
+      // GOLES ANOTADOS
+      // ==========================================
+
+      x += anchos[2];
+
+      const anchoGoles = 100.0;
+
+      final cajaGoles = Rect.fromLTWH(
+        x + (anchos[3] - anchoGoles) / 2,
+        y + 9,
+        anchoGoles,
+        altoFila - 18,
+      );
+
+      _rect(
+        canvas,
+        cajaGoles,
+        const Color(0xFF171519),
+        radio: 8,
+        borde: dorado,
+      );
+
+      _texto(
+        canvas,
+        '${jugador.goles}',
+        cajaGoles,
+        tamano: 29,
+        color: const Color(0xFFF4CE7A),
+        peso: FontWeight.w900,
+      );
+    }
+  }
+
+  static void _dibujarExpulsados(Canvas canvas, List<SancionArena> filas) {
+    const titulos = [
+      'JORNADA',
+      'NOMBRE',
+      'EQUIPO',
+      'EXPULSIÓN',
+      'ASIGNADOS',
+      'CUMPLIDOS',
+      'PENDIENTES',
+      'ESTADO',
+    ];
+    const anchos = [90.0, 230.0, 180.0, 160.0, 100.0, 100.0, 100.0, 160.0];
+    _columnas(canvas, titulos, anchos, columnasIzquierda: const {1, 2});
+
+    if (filas.isEmpty) {
+      _texto(
+        canvas,
+        'No hay expulsiones para esta selección.',
+        const Rect.fromLTWH(65, 370, anchoTabla - 50, altoFila),
+        color: Colors.white70,
+      );
+    }
+
+    for (var i = 0; i < filas.length; i++) {
+      final s = filas[i];
+      final e = s.expulsion;
+      final y = 370.0 + i * altoFila;
+      final estadoColor = s.pendienteAsignacion
+          ? dorado
+          : s.cumplida
+          ? const Color(0xFF7FD8A1)
+          : const Color(0xFFFF9B91);
+      _rect(
+        canvas,
+        Rect.fromLTWH(margen, y, anchoTabla, altoFila),
+        i.isEven ? const Color(0xFF18191D) : const Color(0xFF202126),
+      );
+      canvas.drawLine(
+        Offset(margen, y + altoFila),
+        Offset(ancho - margen, y + altoFila),
+        Paint()..color = const Color(0x554E4231),
+      );
+      final valores = [
+        e.jornada.isEmpty ? '—' : e.jornada,
+        e.nombre.toUpperCase(),
+        e.equipo.toUpperCase(),
+        e.motivo,
+        '${s.partidosAsignados ?? '—'}',
+        '${s.partidosCumplidos.length}',
+        '${s.partidosPendientes ?? '—'}',
+        s.estado,
+      ];
+      var x = margen;
+      for (var j = 0; j < valores.length; j++) {
+        _texto(
+          canvas,
+          valores[j],
+          Rect.fromLTWH(x + 7, y + 5, anchos[j] - 14, altoFila - 10),
+          tamano: j == 3 || j == 7 ? 18 : 21,
+          color: j == 3
+              ? const Color(0xFFFF9B91)
+              : j == 6 || j == 7
+              ? estadoColor
+              : Colors.white,
+          peso: j == 1 || j >= 6 ? FontWeight.w900 : FontWeight.w600,
+          alineacion: j == 1 || j == 2 ? TextAlign.left : TextAlign.center,
+          lineas: 2,
+        );
+        x += anchos[j];
+      }
+    }
+  }
+
+  // ==============================================
   // CREAR IMAGEN PNG COMPLETA
   // ==============================================
 
@@ -592,9 +1103,20 @@ class _GeneradorTabla {
     required String torneo,
     required String categoria,
     required List<FilaTabla> filas,
+    List<GolesJugadorPartido>? filasGoleo,
+    List<SancionArena>? filasExpulsados,
+    String? jornadaExpulsados,
     required DateTime fecha,
   }) async {
-    final alto = 370.0 + math.max(1, filas.length) * altoFila + 100;
+    final esGoleo = filasGoleo != null;
+    final esExpulsados = filasExpulsados != null;
+
+    final cantidad =
+        filasExpulsados?.length ?? filasGoleo?.length ?? filas.length;
+
+    final alto = 370.0 + math.max(1, cantidad) * altoFila + 100;
+
+    // RESOLUCIÓN Y LÍMITES DE MEMORIA
 
     final escala = math.min(
       2.0,
@@ -602,6 +1124,7 @@ class _GeneradorTabla {
     );
 
     final pxAncho = (ancho * escala).floor();
+
     final pxAlto = (alto * escala).floor();
 
     final recursos = <ui.Image>[];
@@ -610,18 +1133,24 @@ class _GeneradorTabla {
     ui.Image? raster;
 
     try {
-      // CARGAR FONDO Y LOGOTIPOS
+      // ==========================================
+      // CARGAR FONDO Y LOGOTIPOS ORIGINALES
+      // ==========================================
 
       final fondo = await _cargarImagen('assets/ui/fondo_inicio.png');
+
       recursos.add(fondo);
 
       final logoArena = await _cargarImagen('assets/ui/logo_arena.png');
+
       recursos.add(logoArena);
 
       final logoArbitros = await _cargarImagen('assets/ui/logo_arbitros.png');
+
       recursos.add(logoArbitros);
 
       final recorder = ui.PictureRecorder();
+
       final canvas = Canvas(recorder);
 
       canvas.scale(pxAncho / ancho, pxAlto / alto);
@@ -662,22 +1191,71 @@ class _GeneradorTabla {
 
       _imagen(canvas, logoArbitros, const Rect.fromLTWH(1005, 55, 130, 120));
 
-      _texto(
-        canvas,
-        'CLASIFICACIÓN GENERAL',
-        const Rect.fromLTWH(210, 66, 780, 56),
-        tamano: 42,
-        color: dorado,
-        peso: FontWeight.w900,
-      );
+      if (esExpulsados) {
+        _texto(
+          canvas,
+          'EXPULSIONES Y SUSPENSIONES',
+          const Rect.fromLTWH(210, 56, 780, 88),
+          tamano: 36,
+          color: dorado,
+          peso: FontWeight.w900,
+          lineas: 2,
+        );
+        _texto(
+          canvas,
+          'ARENA MOUSTACHE',
+          const Rect.fromLTWH(210, 146, 780, 27),
+          tamano: 20,
+          color: Colors.white70,
+        );
+      } else if (esGoleo) {
+        _texto(
+          canvas,
+          'GOLEO INDIVIDUAL',
+          const Rect.fromLTWH(210, 56, 780, 50),
+          tamano: 42,
+          color: dorado,
+          peso: FontWeight.w900,
+        );
 
-      _texto(
-        canvas,
-        'ARENA MOUSTACHE',
-        const Rect.fromLTWH(210, 126, 780, 32),
-        tamano: 21,
-        color: Colors.white70,
-      );
+        _texto(
+          canvas,
+          '(${torneo.toUpperCase()} · '
+          '${categoria.toUpperCase()})',
+          const Rect.fromLTWH(210, 108, 780, 36),
+          tamano: 27,
+          color: dorado,
+          peso: FontWeight.w900,
+          lineas: 2,
+        );
+
+        _texto(
+          canvas,
+          'ARENA MOUSTACHE',
+          const Rect.fromLTWH(210, 146, 780, 27),
+          tamano: 20,
+          color: Colors.white70,
+        );
+      } else {
+        // ENCABEZADO ORIGINAL DE POSICIONES
+
+        _texto(
+          canvas,
+          'CLASIFICACIÓN GENERAL',
+          const Rect.fromLTWH(210, 66, 780, 56),
+          tamano: 42,
+          color: dorado,
+          peso: FontWeight.w900,
+        );
+
+        _texto(
+          canvas,
+          'ARENA MOUSTACHE',
+          const Rect.fromLTWH(210, 126, 780, 32),
+          tamano: 21,
+          color: Colors.white70,
+        );
+      }
 
       // ==========================================
       // TORNEO Y CATEGORÍA
@@ -708,9 +1286,22 @@ class _GeneradorTabla {
         lineas: 2,
       );
 
+      final filtroJornada = jornadaExpulsados == null
+          ? 'TODAS LAS JORNADAS'
+          : jornadaExpulsados.isEmpty
+          ? 'SIN JORNADA'
+          : 'JORNADA: ${jornadaExpulsados.toUpperCase()}';
+      final descripcion = esExpulsados
+          ? '$cantidad EXPULSIONES · $filtroJornada'
+          : esGoleo
+          ? '$cantidad '
+                '${cantidad == 1 ? "GOLEADOR" : "GOLEADORES"}'
+                ' · TOP 5'
+          : '${filas.length} EQUIPOS REGISTRADOS';
+
       _texto(
         canvas,
-        '${filas.length} EQUIPOS REGISTRADOS',
+        descripcion,
         const Rect.fromLTWH(62, 275, 690, 24),
         tamano: 17,
         color: Colors.white70,
@@ -743,198 +1334,15 @@ class _GeneradorTabla {
       );
 
       // ==========================================
-      // COLUMNAS DE LA TABLA
+      // DIBUJAR ESTADÍSTICA SELECCIONADA
       // ==========================================
 
-      const titulos = [
-        'POS',
-        'EQUIPO',
-        'PJ',
-        'PG',
-        'PE',
-        'PP',
-        'GF',
-        'GC',
-        'DG',
-        'PTS',
-      ];
-
-      const anchos = [
-        80.0,
-        320.0,
-        86.0,
-        86.0,
-        86.0,
-        86.0,
-        86.0,
-        86.0,
-        92.0,
-        112.0,
-      ];
-
-      const inicioFilas = 370.0;
-
-      _rect(
-        canvas,
-        const Rect.fromLTWH(margen, 308, anchoTabla, 62),
-        const Color(0xFF101012),
-      );
-
-      var x = margen;
-
-      for (var i = 0; i < titulos.length; i++) {
-        _texto(
-          canvas,
-          titulos[i],
-          Rect.fromLTWH(x + 7, 308, anchos[i] - 14, 62),
-          tamano: 21,
-          color: dorado,
-          peso: FontWeight.w900,
-          alineacion: i == 1 ? TextAlign.left : TextAlign.center,
-        );
-
-        x += anchos[i];
-      }
-
-      // CATEGORÍA SIN EQUIPOS
-
-      if (filas.isEmpty) {
-        _texto(
-          canvas,
-          'No hay equipos registrados '
-          'en esta categoría.',
-          const Rect.fromLTWH(65, inicioFilas, anchoTabla - 50, altoFila),
-          tamano: 24,
-          color: Colors.white70,
-        );
-      }
-
-      // ==========================================
-      // DIBUJAR TODOS LOS EQUIPOS
-      // ==========================================
-
-      for (var i = 0; i < filas.length; i++) {
-        final f = filas[i];
-        final y = inicioFilas + i * altoFila;
-
-        final rect = Rect.fromLTWH(margen, y, anchoTabla, altoFila);
-
-        // PRIMEROS CUATRO LUGARES
-
-        if (f.clasificado) {
-          _degradado(canvas, rect, const [
-            Color(0xFF393022),
-            Color(0xFF252226),
-            Color(0xFF18191D),
-          ]);
-
-          _rect(canvas, Rect.fromLTWH(margen, y, 5, altoFila), dorado);
-        } else {
-          _rect(
-            canvas,
-            rect,
-            i.isEven ? const Color(0xFF18191D) : const Color(0xFF202126),
-          );
-        }
-
-        canvas.drawLine(
-          Offset(margen, y + altoFila),
-          Offset(ancho - margen, y + altoFila),
-          Paint()..color = const Color(0x554E4231),
-        );
-
-        final dg = f.diferenciaGoles;
-
-        final valores = [
-          '${f.posicion}',
-          f.nombre.toUpperCase(),
-          '${f.jugados}',
-          '${f.ganados}',
-          '${f.empatados}',
-          '${f.perdidos}',
-          '${f.golesFavor}',
-          '${f.golesContra}',
-          dg > 0 ? '+$dg' : '$dg',
-          '${f.puntos}',
-        ];
-
-        x = margen;
-
-        for (var j = 0; j < valores.length; j++) {
-          final w = anchos[j];
-
-          var color = j == 1 && f.clasificado
-              ? const Color(0xFFF0E5CA)
-              : Colors.white;
-
-          // INSIGNIA DE POSICIÓN
-
-          if (j == 0) {
-            final insignia = Rect.fromLTWH(
-              x + 17,
-              y + 10,
-              w - 34,
-              altoFila - 20,
-            );
-
-            if (f.clasificado) {
-              _degradado(canvas, insignia, const [
-                Color(0xFFFFF2C0),
-                Color(0xFFA97B2E),
-              ], radio: 8);
-
-              color = Colors.black;
-            } else {
-              _rect(canvas, insignia, const Color(0xFF36383E), radio: 8);
-            }
-          }
-
-          // PUNTOS DESTACADOS
-
-          if (j == 9) {
-            _rect(
-              canvas,
-              Rect.fromLTWH(x + 12, y + 9, w - 24, altoFila - 18),
-              const Color(0xFF171519),
-              radio: 8,
-              borde: f.clasificado ? dorado : const Color(0xFF505158),
-            );
-
-            color = f.clasificado ? dorado : Colors.white;
-          }
-
-          // CONTENIDO DE CADA CELDA
-
-          _texto(
-            canvas,
-            valores[j],
-            Rect.fromLTWH(
-              x +
-                  (j == 0
-                      ? 18
-                      : j == 9
-                      ? 15
-                      : 7),
-              y + 5,
-              w -
-                  (j == 0
-                      ? 36
-                      : j == 9
-                      ? 30
-                      : 14),
-              altoFila - 10,
-            ),
-            tamano: j == 9 ? 27 : 23,
-            peso: j == 0 || j == 1 || j == 9
-                ? FontWeight.w900
-                : FontWeight.w600,
-            color: color,
-            alineacion: j == 1 ? TextAlign.left : TextAlign.center,
-            lineas: j == 1 ? 2 : 1,
-          );
-
-          x += w;
-        }
+      if (filasExpulsados != null) {
+        _dibujarExpulsados(canvas, filasExpulsados);
+      } else if (filasGoleo != null) {
+        _dibujarGoleo(canvas, filasGoleo);
+      } else {
+        _dibujarPosiciones(canvas, filas);
       }
 
       // ==========================================
@@ -942,7 +1350,7 @@ class _GeneradorTabla {
       // ÚNICAMENTE FECHA DE ACTUALIZACIÓN
       // ==========================================
 
-      final pie = inicioFilas + math.max(1, filas.length) * altoFila;
+      final pie = 370.0 + math.max(1, cantidad) * altoFila;
 
       _texto(
         canvas,

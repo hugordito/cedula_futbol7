@@ -1,10 +1,11 @@
-
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arena_estilo.dart';
+import 'catalogo_firebase.dart';
+import 'modo_catalogo_firebase.dart';
 
 // ==========================================
 // SELECTOR DE TORNEO Y CATEGORÍA
@@ -12,33 +13,23 @@ import 'arena_estilo.dart';
 // ==========================================
 
 class SelectorTorneoCategoria {
-
   // ==========================================
   // NORMALIZAR TEXTOS
   // ==========================================
 
   static String normalizar(String texto) {
-    return texto
-        .trim()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .toLowerCase();
+    return texto.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
   }
 
   // ==========================================
   // MOSTRAR MENSAJES
   // ==========================================
 
-  static void aviso(
-      BuildContext context,
-      String mensaje,
-      ) {
+  static void aviso(BuildContext context, String mensaje) {
     if (!context.mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(mensaje),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(mensaje)));
   }
 
   // ==========================================
@@ -51,7 +42,6 @@ class SelectorTorneoCategoria {
     required VoidCallback onCamposActualizados,
     required bool desdeCategoria,
   }) async {
-
     List<Map<String, dynamic>> registros;
 
     // ========================================
@@ -59,27 +49,20 @@ class SelectorTorneoCategoria {
     // ========================================
 
     try {
-      final prefs = SharedPreferencesAsync();
-
-      final texto = await prefs.getString(
-        'torneos_categorias',
-      );
-
-      registros = (jsonDecode(texto ?? '[]') as List)
-          .map(
-            (item) => Map<String, dynamic>.from(
-          item as Map,
-        ),
-      )
-          .toList();
-
+      registros = ModoCatalogoFirebase.activo
+          ? await CatalogoFirebase.cargarCategorias()
+          : (jsonDecode(
+                  await SharedPreferencesAsync().getString(
+                        'torneos_categorias',
+                      ) ??
+                      '[]',
+                ) as List)
+                .map((item) => Map<String, dynamic>.from(item as Map))
+                .toList();
     } catch (e) {
       if (!context.mounted) return;
 
-      aviso(
-        context,
-        'No se pudieron cargar los torneos: $e',
-      );
+      aviso(context, 'No se pudieron cargar los torneos: $e');
 
       return;
     }
@@ -87,10 +70,7 @@ class SelectorTorneoCategoria {
     if (!context.mounted) return;
 
     if (registros.isEmpty) {
-      aviso(
-        context,
-        'Primero registra un torneo y una categoría.',
-      );
+      aviso(context, 'Primero registra un torneo y una categoría.');
       return;
     }
 
@@ -101,30 +81,21 @@ class SelectorTorneoCategoria {
     final mapaTorneos = <String, String>{};
 
     for (final registro in registros) {
-      final torneo =
-          registro['torneo']?.toString().trim() ?? '';
+      final torneo = registro['torneo']?.toString().trim() ?? '';
 
       if (torneo.isNotEmpty) {
-        mapaTorneos.putIfAbsent(
-          normalizar(torneo),
-              () => torneo,
-        );
+        mapaTorneos.putIfAbsent(normalizar(torneo), () => torneo);
       }
     }
 
     final torneos = mapaTorneos.values.toList()
-      ..sort(
-            (a, b) => normalizar(a).compareTo(
-          normalizar(b),
-        ),
-      );
+      ..sort((a, b) => normalizar(a).compareTo(normalizar(b)));
 
     // ========================================
     // TORNEO ACTUAL
     // ========================================
 
-    final anterior =
-        campos['torneo']?.text.trim() ?? '';
+    final anterior = campos['torneo']?.text.trim() ?? '';
 
     String? torneoElegido;
 
@@ -137,28 +108,19 @@ class SelectorTorneoCategoria {
 
     if (desdeCategoria &&
         anterior.isNotEmpty &&
-        mapaTorneos.containsKey(
-          normalizar(anterior),
-        )) {
-
-      torneoElegido = mapaTorneos[
-      normalizar(anterior)
-      ];
-
+        mapaTorneos.containsKey(normalizar(anterior))) {
+      torneoElegido = mapaTorneos[normalizar(anterior)];
     } else {
-
       torneoElegido = await _elegirEnLista(
         context,
         titulo: 'SELECCIONAR TORNEO',
-        subtitulo:
-        'Torneos registrados en Arena Moustache',
+        subtitulo: 'Torneos registrados en Arena Moustache',
         icono: Icons.emoji_events,
         opciones: torneos,
       );
     }
 
-    if (!context.mounted ||
-        torneoElegido == null) {
+    if (!context.mounted || torneoElegido == null) {
       return;
     }
 
@@ -169,42 +131,25 @@ class SelectorTorneoCategoria {
     final mapaCategorias = <String, String>{};
 
     for (final registro in registros) {
+      final torneoRegistro = registro['torneo']?.toString() ?? '';
 
-      final torneoRegistro =
-          registro['torneo']?.toString() ?? '';
-
-      if (normalizar(torneoRegistro) ==
-          normalizar(torneoElegido)) {
-
-        final categoria =
-            registro['categoria']
-                ?.toString()
-                .trim() ??
-                '';
+      if (normalizar(torneoRegistro) == normalizar(torneoElegido)) {
+        final categoria = registro['categoria']?.toString().trim() ?? '';
 
         if (categoria.isNotEmpty) {
-          mapaCategorias.putIfAbsent(
-            normalizar(categoria),
-                () => categoria,
-          );
+          mapaCategorias.putIfAbsent(normalizar(categoria), () => categoria);
         }
       }
     }
 
     final categorias = mapaCategorias.values.toList()
-      ..sort(
-            (a, b) => normalizar(a).compareTo(
-          normalizar(b),
-        ),
-      );
+      ..sort((a, b) => normalizar(a).compareTo(normalizar(b)));
 
     // ========================================
     // ACTUALIZAR TORNEO
     // ========================================
 
-    if (normalizar(anterior) !=
-        normalizar(torneoElegido)) {
-
+    if (normalizar(anterior) != normalizar(torneoElegido)) {
       campos['torneo']?.text = torneoElegido;
 
       // Eliminar la categoría anterior
@@ -215,10 +160,7 @@ class SelectorTorneoCategoria {
     }
 
     if (categorias.isEmpty) {
-      aviso(
-        context,
-        'No hay categorías registradas en ese torneo.',
-      );
+      aviso(context, 'No hay categorías registradas en ese torneo.');
       return;
     }
 
@@ -226,8 +168,7 @@ class SelectorTorneoCategoria {
     // ABRIR AUTOMÁTICAMENTE CATEGORÍAS
     // ========================================
 
-    final categoriaElegida =
-    await _elegirEnLista(
+    final categoriaElegida = await _elegirEnLista(
       context,
       titulo: 'SELECCIONAR CATEGORÍA',
       subtitulo: 'Torneo: $torneoElegido',
@@ -235,8 +176,7 @@ class SelectorTorneoCategoria {
       opciones: categorias,
     );
 
-    if (!context.mounted ||
-        categoriaElegida == null) {
+    if (!context.mounted || categoriaElegida == null) {
       return;
     }
 
@@ -246,8 +186,7 @@ class SelectorTorneoCategoria {
 
     campos['torneo']?.text = torneoElegido;
 
-    campos['categoria']?.text =
-        categoriaElegida;
+    campos['categoria']?.text = categoriaElegida;
 
     onCamposActualizados();
   }
@@ -257,13 +196,12 @@ class SelectorTorneoCategoria {
   // ==========================================
 
   static Future<String?> _elegirEnLista(
-      BuildContext context, {
-        required String titulo,
-        required String subtitulo,
-        required IconData icono,
-        required List<String> opciones,
-      }) {
-
+    BuildContext context, {
+    required String titulo,
+    required String subtitulo,
+    required IconData icono,
+    required List<String> opciones,
+  }) {
     return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -272,46 +210,30 @@ class SelectorTorneoCategoria {
       builder: (modal) => SafeArea(
         child: Container(
           constraints: BoxConstraints(
-            maxHeight:
-            MediaQuery.sizeOf(modal).height * 0.72,
+            maxHeight: MediaQuery.sizeOf(modal).height * 0.72,
           ),
 
           margin: const EdgeInsets.all(12),
 
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            18,
-            16,
-            12,
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
 
           decoration: BoxDecoration(
             color: ArenaColores.negro,
-            borderRadius:
-            BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(18),
 
-            border: Border.all(
-              color: ArenaColores.dorado,
-              width: 1.5,
-            ),
+            border: Border.all(color: ArenaColores.dorado, width: 1.5),
           ),
 
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-
               // ICONO PRINCIPAL
 
-              Icon(
-                icono,
-                color: ArenaColores.dorado,
-                size: 32,
-              ),
+              Icon(icono, color: ArenaColores.dorado, size: 32),
 
               const SizedBox(height: 8),
 
               // TÍTULO
-
               Text(
                 titulo,
                 textAlign: TextAlign.center,
@@ -325,59 +247,40 @@ class SelectorTorneoCategoria {
               const SizedBox(height: 6),
 
               // SUBTÍTULO
-
               Text(
                 subtitulo,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white70,
-                ),
+                style: const TextStyle(color: Colors.white70),
               ),
 
               const SizedBox(height: 14),
 
               // LISTA DE OPCIONES
-
               Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: opciones.length,
 
-                  separatorBuilder: (
-                      context,
-                      index,
-                      ) {
-                    return const SizedBox(
-                      height: 7,
-                    );
+                  separatorBuilder: (context, index) {
+                    return const SizedBox(height: 7);
                   },
 
-                  itemBuilder: (
-                      context,
-                      indice,
-                      ) {
-
-                    final opcion =
-                    opciones[indice];
+                  itemBuilder: (context, indice) {
+                    final opcion = opciones[indice];
 
                     return Material(
                       color: const Color(0xFF302022),
 
-                      borderRadius:
-                      BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(10),
 
                       child: ListTile(
-                        leading: Icon(
-                          icono,
-                          color: ArenaColores.dorado,
-                        ),
+                        leading: Icon(icono, color: ArenaColores.dorado),
 
                         title: Text(
                           opcion,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontWeight:
-                            FontWeight.w700,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
 
@@ -387,10 +290,7 @@ class SelectorTorneoCategoria {
                         ),
 
                         onTap: () {
-                          Navigator.pop(
-                            modal,
-                            opcion,
-                          );
+                          Navigator.pop(modal, opcion);
                         },
                       ),
                     );
@@ -401,26 +301,19 @@ class SelectorTorneoCategoria {
               const SizedBox(height: 12),
 
               // CANCELAR
-
               OutlinedButton.icon(
                 onPressed: () {
                   Navigator.pop(modal);
                 },
 
-                icon: const Icon(
-                  Icons.close,
-                ),
+                icon: const Icon(Icons.close),
 
-                label: const Text(
-                  'CANCELAR',
-                ),
+                label: const Text('CANCELAR'),
 
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white,
 
-                  side: const BorderSide(
-                    color: ArenaColores.rojo,
-                  ),
+                  side: const BorderSide(color: ArenaColores.rojo),
                 ),
               ),
             ],

@@ -4,12 +4,27 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arena_estilo.dart';
+import 'catalogo_firebase.dart';
+import 'modo_catalogo_firebase.dart';
+import 'permisos_arena.dart';
 import 'motor_tablas.dart';
 import 'almacen_tablas.dart';
 import 'exportar_tabla_png.dart';
+import 'tabla_goleo.dart';
+import 'tabla_expulsados.dart';
+import 'ambiente_resultados_firebase.dart';
+import 'resultados_firebase.dart';
+import 'temporadas_firebase.dart';
+import 'prueba_temporadas_firebase.dart' show PantallaTemporadas;
+import 'vista_estadistica_firebase.dart';
+
+bool get _firebaseIntegrado =>
+    ModoCatalogoFirebase.activo &&
+    (AmbienteResultadosFirebase.produccion ||
+        AmbienteResultadosFirebase.piloto);
 
 // ==============================================
-// MÓDULO TABLAS
+// MÓDULO ESTADÍSTICAS
 // ARENA MOUSTACHE
 // ==============================================
 
@@ -27,9 +42,16 @@ class _TablasState extends State<Tablas> {
 
   String? torneoSeleccionado;
   String? categoriaSeleccionada;
+  String? estadisticaSeleccionada;
 
   bool cargando = true;
   String? error;
+
+  static const List<String> opcionesEstadisticas = [
+    'Tabla de posiciones',
+    'Goleo',
+    'Expulsados',
+  ];
 
   // ==============================================
   // INICIALIZACIÓN
@@ -68,9 +90,12 @@ class _TablasState extends State<Tablas> {
     });
 
     try {
-      final texto = await prefs.getString('torneos_categorias');
-
-      final lista = convertirLista(texto);
+      if (ModoCatalogoFirebase.activo) {
+        await PermisosArena.exigirAdministrador();
+      }
+      final lista = ModoCatalogoFirebase.activo
+          ? await CatalogoFirebase.cargarCategorias()
+          : convertirLista(await prefs.getString('torneos_categorias'));
 
       if (!mounted) return;
 
@@ -78,6 +103,7 @@ class _TablasState extends State<Tablas> {
         registros = lista;
         torneoSeleccionado = null;
         categoriaSeleccionada = null;
+        estadisticaSeleccionada = null;
         cargando = false;
       });
     } catch (e) {
@@ -143,27 +169,107 @@ class _TablasState extends State<Tablas> {
   }
 
   // ==============================================
-  // ABRIR TABLA GENERAL
+  // ABRIR ESTADÍSTICA SELECCIONADA
   // ==============================================
 
   Future<void> abrirTabla() async {
+    if (ModoCatalogoFirebase.activo && !_firebaseIntegrado) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Filtros conectados. Resultados pendientes de sincronizar.',
+          ),
+        ),
+      );
+      return;
+    }
     final torneo = torneoSeleccionado;
     final categoria = categoriaSeleccionada;
+    final estadistica = estadisticaSeleccionada;
 
-    if (torneo == null || categoria == null) {
+    if (torneo == null || categoria == null || estadistica == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecciona el torneo y la categoría.')),
+        const SnackBar(
+          content: Text(
+            'Selecciona el torneo, la categoría '
+            'y las estadísticas.',
+          ),
+        ),
       );
 
       return;
     }
 
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => TablaGeneral(torneo: torneo, categoria: categoria),
-      ),
-    );
+    if (_firebaseIntegrado) {
+      try {
+        await PermisosArena.exigirAdministrador();
+        if (!mounted) return;
+        if (estadistica != 'Tabla de posiciones') {
+          await Navigator.push<void>(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => VistaEstadisticaFirebase(
+                torneo: torneo,
+                categoria: categoria,
+                expulsados: estadistica == 'Expulsados',
+              ),
+            ),
+          );
+          return;
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('$e')));
+        }
+        return;
+      }
+    }
+
+    switch (estadistica) {
+      // ==========================================
+      // TABLA DE POSICIONES
+      // ==========================================
+
+      case 'Tabla de posiciones':
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => TablaGeneral(torneo: torneo, categoria: categoria),
+          ),
+        );
+        return;
+
+      // ==========================================
+      // TABLA DE GOLEO
+      // ==========================================
+
+      case 'Goleo':
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => TablaGoleo(torneo: torneo, categoria: categoria),
+          ),
+        );
+        return;
+
+      // ==========================================
+      // EXPULSADOS
+      // ==========================================
+
+      case 'Expulsados':
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                TablaExpulsados(torneo: torneo, categoria: categoria),
+          ),
+        );
+        return;
+
+      default:
+        return;
+    }
   }
 
   // ==============================================
@@ -247,7 +353,9 @@ class _TablasState extends State<Tablas> {
 
   Widget botonAceptar() {
     final habilitado =
-        torneoSeleccionado != null && categoriaSeleccionada != null;
+        torneoSeleccionado != null &&
+        categoriaSeleccionada != null &&
+        opcionesEstadisticas.contains(estadisticaSeleccionada);
 
     return SizedBox(
       width: double.infinity,
@@ -282,6 +390,31 @@ class _TablasState extends State<Tablas> {
   // FORMULARIO DE FILTROS
   // ==============================================
 
+  Future<void> gestionarTemporadas() async {
+    final torneo = torneoSeleccionado;
+    final categoria = categoriaSeleccionada;
+    if (!_firebaseIntegrado || torneo == null || categoria == null) return;
+    try {
+      await PermisosArena.exigirAdministrador();
+      if (!mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PantallaTemporadas(
+            rol: RolArena.administrador,
+            torneoInicial: torneo,
+            categoriaInicial: categoria,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
   Widget formulario() {
     return ArenaPanel(
       child: Column(
@@ -304,6 +437,9 @@ class _TablasState extends State<Tablas> {
 
           const SizedBox(height: 16),
 
+          // ======================================
+          // PRIMER FILTRO: TORNEO
+          // ======================================
           selector(
             titulo: 'TORNEO',
             indicacion: 'Selecciona un torneo',
@@ -314,12 +450,16 @@ class _TablasState extends State<Tablas> {
               setState(() {
                 torneoSeleccionado = valor;
                 categoriaSeleccionada = null;
+                estadisticaSeleccionada = null;
               });
             },
           ),
 
           const SizedBox(height: 22),
 
+          // ======================================
+          // SEGUNDO FILTRO: CATEGORÍA
+          // ======================================
           selector(
             titulo: 'CATEGORÍA',
             indicacion: 'Selecciona una categoría',
@@ -331,13 +471,45 @@ class _TablasState extends State<Tablas> {
                 : (valor) {
                     setState(() {
                       categoriaSeleccionada = valor;
+                      estadisticaSeleccionada = null;
                     });
                   },
           ),
 
+          // ======================================
+          // TERCER FILTRO: ESTADÍSTICAS
+          // ======================================
+          if (torneoSeleccionado != null && categoriaSeleccionada != null) ...[
+            const SizedBox(height: 22),
+
+            selector(
+              titulo: 'ESTADÍSTICAS',
+              indicacion: 'Selecciona una estadística',
+              icono: Icons.bar_chart,
+              valor: estadisticaSeleccionada,
+              opciones: opcionesEstadisticas,
+              onChanged: (valor) {
+                setState(() {
+                  estadisticaSeleccionada = valor;
+                });
+              },
+            ),
+          ],
+
           const SizedBox(height: 28),
 
           botonAceptar(),
+          if (_firebaseIntegrado &&
+              !AmbienteResultadosFirebase.produccion &&
+              torneoSeleccionado != null &&
+              categoriaSeleccionada != null) ...[
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: gestionarTemporadas,
+              icon: const Icon(Icons.calendar_month),
+              label: const Text('GESTIONAR TEMPORADAS / INICIALIZAR'),
+            ),
+          ],
         ],
       ),
     );
@@ -412,7 +584,7 @@ class _TablasState extends State<Tablas> {
               const SizedBox(height: 18),
 
               const ArenaTextoMetalico(
-                texto: 'TABLA DE POSICIONES',
+                texto: 'ESTADÍSTICAS',
                 tamano: 27,
                 dorado: true,
               ),
@@ -420,8 +592,8 @@ class _TablasState extends State<Tablas> {
               const SizedBox(height: 12),
 
               const Text(
-                'Selecciona el torneo y la categoría '
-                'que deseas consultar.',
+                'Selecciona el torneo, la categoría '
+                'y las estadísticas que deseas consultar.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white,
@@ -444,7 +616,7 @@ class _TablasState extends State<Tablas> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ArenaBarraSuperior(titulo: 'ESTADISTICAS'),
+      appBar: const ArenaBarraSuperior(titulo: 'ESTADÍSTICAS'),
       body: ArenaFondo(child: contenido()),
     );
   }
@@ -475,6 +647,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
   String? error;
 
   int temporada = 1;
+  ResultadoConsultaFirebase? _consultaFirebase;
   bool procesandoTemporada = false;
 
   static const Color dorado = Color(0xFFE8BD62);
@@ -491,27 +664,45 @@ class _TablaGeneralState extends State<TablaGeneral> {
 
   Future<void> cargarTabla() async {
     if (!mounted) return;
+
     setState(() {
       cargando = true;
       error = null;
     });
+
     try {
-      final resultado = await AlmacenTablas.cargarTabla(
-        torneo: widget.torneo,
-        categoria: widget.categoria,
-      );
-      final actual = await AlmacenTablas.cargarTemporadaActual(
-        torneo: widget.torneo,
-        categoria: widget.categoria,
-      );
+      List<FilaTabla> resultado;
+      int actual;
+      ResultadoConsultaFirebase? consulta;
+      if (_firebaseIntegrado) {
+        consulta = await ResultadosFirebase.consultar(
+          torneo: widget.torneo,
+          categoria: widget.categoria,
+        );
+        resultado = consulta.posiciones;
+        actual = consulta.temporada;
+      } else {
+        resultado = await AlmacenTablas.cargarTabla(
+          torneo: widget.torneo,
+          categoria: widget.categoria,
+        );
+        actual = await AlmacenTablas.cargarTemporadaActual(
+          torneo: widget.torneo,
+          categoria: widget.categoria,
+        );
+      }
+
       if (!mounted) return;
+
       setState(() {
         filas = resultado;
         temporada = actual;
+        _consultaFirebase = consulta;
         cargando = false;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         cargando = false;
         error = 'No se pudo cargar la tabla: $e';
@@ -524,9 +715,14 @@ class _TablaGeneralState extends State<TablaGeneral> {
   // ==============================================
 
   Future<void> comenzarNuevaTemporada() async {
-    if (!mounted || cargando || procesandoTemporada) return;
+    if (!mounted || cargando || procesandoTemporada) {
+      return;
+    }
+
     setState(() => procesandoTemporada = true);
+
     final actual = temporada;
+
     try {
       final confirmar = await showDialog<bool>(
         context: context,
@@ -552,15 +748,20 @@ class _TablaGeneralState extends State<TablaGeneral> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Icon(Icons.restart_alt, size: 42, color: dorado),
+
                   const SizedBox(height: 12),
+
                   const ArenaTextoMetalico(
                     texto: 'COMENZAR NUEVA TEMPORADA',
                     tamano: 21,
                     dorado: true,
                   ),
+
                   const SizedBox(height: 16),
+
                   Text(
-                    '${widget.torneo.toUpperCase()} · ${widget.categoria.toUpperCase()}',
+                    '${widget.torneo.toUpperCase()} · '
+                    '${widget.categoria.toUpperCase()}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -568,11 +769,16 @@ class _TablaGeneralState extends State<TablaGeneral> {
                       fontSize: 18,
                     ),
                   ),
+
                   const SizedBox(height: 16),
+
                   const Text(
-                    'Se archivarán las estadísticas anteriores y se reiniciarán '
-                    'los puntos, goles y partidos de esta categoría. Los equipos, '
-                    'jugadores y cédulas del historial se conservarán. '
+                    'Se archivarán las estadísticas '
+                    'anteriores y se reiniciarán '
+                    'los puntos, goles, partidos y sanciones '
+                    'de esta categoría. Los equipos, '
+                    'jugadores y cédulas del historial '
+                    'se conservarán. '
                     'Las demás categorías no cambiarán.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -581,16 +787,21 @@ class _TablaGeneralState extends State<TablaGeneral> {
                       fontSize: 14,
                     ),
                   ),
+
                   const SizedBox(height: 10),
+
                   const Text(
-                    'El reinicio no se puede deshacer desde esta pantalla.',
+                    'El reinicio no se puede deshacer '
+                    'desde esta pantalla.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xFFFFB5A8),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+
                   const SizedBox(height: 22),
+
                   Wrap(
                     alignment: WrapAlignment.center,
                     spacing: 12,
@@ -608,6 +819,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
                         ),
                         child: const Text('CANCELAR'),
                       ),
+
                       ElevatedButton(
                         onPressed: () => Navigator.pop(dialogo, true),
                         style: ElevatedButton.styleFrom(
@@ -631,15 +843,33 @@ class _TablaGeneralState extends State<TablaGeneral> {
           ),
         ),
       );
+
       if (!mounted || confirmar != true) return;
-      await AlmacenTablas.comenzarNuevaTemporada(
-        torneo: widget.torneo,
-        categoria: widget.categoria,
-        temporadaEsperada: actual,
-      );
+
+      if (_firebaseIntegrado) {
+        final consulta = _consultaFirebase;
+        if (consulta == null || consulta.temporada != actual) {
+          throw const FormatException('Actualiza la tabla antes de cerrar.');
+        }
+        await TemporadasFirebase.cerrar(
+          torneo: widget.torneo,
+          categoria: widget.categoria,
+          esperado: consulta,
+        );
+      } else {
+        await AlmacenTablas.comenzarNuevaTemporada(
+          torneo: widget.torneo,
+          categoria: widget.categoria,
+          temporadaEsperada: actual,
+        );
+      }
+
       if (!mounted) return;
+
       await cargarTabla();
+
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           backgroundColor: ArenaColores.negro,
@@ -648,6 +878,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
       );
     } catch (e) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: ArenaColores.negro,
@@ -655,252 +886,40 @@ class _TablaGeneralState extends State<TablaGeneral> {
         ),
       );
     } finally {
-      if (mounted) setState(() => procesandoTemporada = false);
+      if (mounted) {
+        setState(() => procesandoTemporada = false);
+      }
     }
   }
 
-  // ==============================================
-  // ELIMINAR TABLA O TORNEO
-  // ==============================================
-
-  Future<void> eliminarEstadisticas({required bool todoElTorneo}) async {
-    if (!mounted || cargando || procesandoTemporada) return;
-    setState(() => procesandoTemporada = true);
-    final actual = temporada;
-    final titulo = todoElTorneo ? 'ELIMINAR TORNEO' : 'ELIMINAR TABLA';
-    final textoEsperado = todoElTorneo
-        ? widget.torneo
-        : '${widget.torneo} / ${widget.categoria}';
-    String textoConfirmacion = '';
+  Future<void> consultarTemporadasProduccion() async {
+    if (!_firebaseIntegrado ||
+        !AmbienteResultadosFirebase.produccion ||
+        !mounted ||
+        cargando ||
+        procesandoTemporada)
+      return;
     try {
-      final confirmar = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogo) => StatefulBuilder(
-          builder: (context, actualizarDialogo) {
-            final coincide =
-                MotorTablas.normalizar(textoConfirmacion) ==
-                MotorTablas.normalizar(textoEsperado);
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              insetPadding: const EdgeInsets.all(20),
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 560),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: dorado, width: 1.5),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF5C141B), Color(0xFF181519)],
-                  ),
-                ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(22),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Icon(Icons.delete_forever, size: 42, color: dorado),
-                      const SizedBox(height: 12),
-                      ArenaTextoMetalico(
-                        texto: titulo,
-                        tamano: 22,
-                        dorado: true,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        widget.torneo.toUpperCase(),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        todoElTorneo
-                            ? 'TODAS LAS CATEGORÍAS'
-                            : 'SOLO CATEGORÍA ${widget.categoria.toUpperCase()}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFFFFB5A8),
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.7,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        todoElTorneo
-                            ? 'Se eliminarán las estadísticas actuales y archivadas de todas '
-                                  'las categorías de este torneo. Las tablas volverán a cero. '
-                                  'Se conservarán los equipos, jugadores, categorías y cédulas. '
-                                  'Los demás torneos no cambiarán.'
-                            : 'Se eliminarán las estadísticas actuales y archivadas únicamente '
-                                  'de esta categoría de este torneo. Su tabla volverá a cero. '
-                                  'Se conservarán los equipos, jugadores, categorías y cédulas. '
-                                  'Las demás tablas no cambiarán.',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          height: 1.45,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Esta acción no se puede deshacer desde la aplicación.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Color(0xFFFFB5A8),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Escribe ${textoEsperado.toUpperCase()} para confirmar:',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        onChanged: (valor) => actualizarDialogo(() {
-                          textoConfirmacion = valor;
-                        }),
-                        textCapitalization: TextCapitalization.characters,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          hintText: textoEsperado.toUpperCase(),
-                          hintStyle: const TextStyle(color: Colors.white54),
-                          filled: true,
-                          fillColor: const Color(0xFF181519),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Colors.white54),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: dorado,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 12,
-                        runSpacing: 10,
-                        children: [
-                          OutlinedButton(
-                            onPressed: () => Navigator.pop(dialogo, false),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white54),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 15,
-                              ),
-                            ),
-                            child: const Text('CANCELAR'),
-                          ),
-                          ElevatedButton(
-                            onPressed: coincide
-                                ? () => Navigator.pop(dialogo, true)
-                                : null,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF9B2026),
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 15,
-                              ),
-                            ),
-                            child: const Text(
-                              'ELIMINAR DEFINITIVAMENTE',
-                              style: TextStyle(fontWeight: FontWeight.w900),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+      await PermisosArena.exigirAdministrador();
+      if (!mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PantallaTemporadas(
+            rol: RolArena.administrador,
+            torneoInicial: widget.torneo,
+            categoriaInicial: widget.categoria,
+          ),
         ),
       );
-      if (!mounted || confirmar != true) return;
-      if (todoElTorneo) {
-        await AlmacenTablas.eliminarTorneo(torneo: widget.torneo);
-      } else {
-        await AlmacenTablas.eliminarTabla(
-          torneo: widget.torneo,
-          categoria: widget.categoria,
-          temporadaEsperada: actual,
-        );
-      }
       if (!mounted) return;
       await cargarTabla();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: ArenaColores.negro,
-          content: Text(
-            todoElTorneo
-                ? 'Estadísticas del torneo eliminadas correctamente.'
-                : 'Estadísticas de la tabla eliminadas correctamente.',
-          ),
-        ),
-      );
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: ArenaColores.negro,
-          content: Text('No se pudieron eliminar las estadísticas: $e'),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => procesandoTemporada = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
     }
-  }
-
-  Widget botonEliminarEstadisticas({required bool todoElTorneo}) {
-    return SizedBox(
-      height: 52,
-      child: ElevatedButton.icon(
-        onPressed: cargando || procesandoTemporada
-            ? null
-            : () => eliminarEstadisticas(todoElTorneo: todoElTorneo),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: todoElTorneo
-              ? const Color(0xFF59191C)
-              : const Color(0xFF40201D),
-          foregroundColor: dorado,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: dorado, width: 1.5),
-          ),
-        ),
-        icon: Icon(todoElTorneo ? Icons.delete_forever : Icons.delete_outline),
-        label: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            todoElTorneo ? 'ELIMINAR TORNEO' : 'ELIMINAR TABLA',
-            style: const TextStyle(
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Widget botonNuevaTemporada() {
@@ -912,11 +931,19 @@ class _TablaGeneralState extends State<TablaGeneral> {
           tamano: 16,
           dorado: true,
         ),
+
         const SizedBox(height: 12),
+
         SizedBox(
           height: 52,
           child: ElevatedButton.icon(
-            onPressed: cargando || procesandoTemporada
+            onPressed:
+                cargando ||
+                    procesandoTemporada ||
+                    (_firebaseIntegrado &&
+                        (_consultaFirebase == null ||
+                            _consultaFirebase!.partidos.isEmpty ||
+                            _consultaFirebase!.posiblesDuplicados > 0))
                 ? null
                 : comenzarNuevaTemporada,
             style: ElevatedButton.styleFrom(
@@ -942,6 +969,27 @@ class _TablaGeneralState extends State<TablaGeneral> {
             ),
           ),
         ),
+        if (_firebaseIntegrado && AmbienteResultadosFirebase.produccion) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: cargando || procesandoTemporada
+                  ? null
+                  : consultarTemporadasProduccion,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF35241B),
+                foregroundColor: dorado,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: dorado, width: 1.5),
+                ),
+              ),
+              icon: const Icon(Icons.calendar_month),
+              label: const Text('CONSULTAR TEMPORADAS'),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -972,7 +1020,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
               filterQuality: FilterQuality.high,
             ),
           ),
+
           const SizedBox(width: 12),
+
           const Expanded(
             flex: 4,
             child: Column(
@@ -987,7 +1037,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
                     letterSpacing: 0.8,
                   ),
                 ),
+
                 SizedBox(height: 8),
+
                 Text(
                   'ARENA MOUSTACHE',
                   textAlign: TextAlign.center,
@@ -1000,7 +1052,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
               ],
             ),
           ),
+
           const SizedBox(width: 12),
+
           Expanded(
             child: Image.asset(
               'assets/ui/logo_arbitros.png',
@@ -1042,7 +1096,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+
                 const SizedBox(height: 6),
+
                 Text(
                   widget.torneo.toUpperCase(),
                   style: const TextStyle(
@@ -1051,7 +1107,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
                     fontWeight: FontWeight.w900,
                   ),
                 ),
+
                 const SizedBox(height: 6),
+
                 Text(
                   '${filas.length} EQUIPOS REGISTRADOS',
                   style: const TextStyle(
@@ -1063,7 +1121,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
               ],
             ),
           ),
+
           const SizedBox(width: 14),
+
           Expanded(
             flex: 2,
             child: Container(
@@ -1085,7 +1145,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+
                   const SizedBox(height: 6),
+
                   Text(
                     widget.categoria.toUpperCase(),
                     textAlign: TextAlign.center,
@@ -1142,6 +1204,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
       child: Row(
         children: [
           celda('POS', color: dorado, negrita: true),
+
           celda(
             'EQUIPO',
             flex: 31,
@@ -1149,6 +1212,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
             negrita: true,
             izquierda: true,
           ),
+
           for (final titulo in [
             'PJ',
             'PG',
@@ -1172,9 +1236,11 @@ class _TablaGeneralState extends State<TablaGeneral> {
 
   Widget filaEquipo(FilaTabla fila) {
     final clasificado = fila.clasificado;
+
     final fondo = fila.posicion.isEven
         ? const Color(0xFF202126)
         : const Color(0xFF18191D);
+
     final diferencia = fila.diferenciaGoles > 0
         ? '+${fila.diferenciaGoles}'
         : '${fila.diferenciaGoles}';
@@ -1233,6 +1299,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
                   ),
                 ),
               ),
+
               celda(
                 fila.nombre.toUpperCase(),
                 flex: 31,
@@ -1240,6 +1307,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
                 izquierda: true,
                 color: clasificado ? const Color(0xFFF0E5CA) : Colors.white,
               ),
+
               celda('${fila.jugados}'),
               celda('${fila.ganados}'),
               celda('${fila.empatados}'),
@@ -1247,6 +1315,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
               celda('${fila.golesFavor}'),
               celda('${fila.golesContra}'),
               celda(diferencia),
+
               Expanded(
                 flex: 10,
                 child: Center(
@@ -1279,6 +1348,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
               ),
             ],
           ),
+
           if (clasificado)
             const Positioned(
               left: 0,
@@ -1307,15 +1377,19 @@ class _TablaGeneralState extends State<TablaGeneral> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           tituloTabla(),
+
           if (filas.isEmpty)
             const Padding(
               padding: EdgeInsets.all(28),
               child: Column(
                 children: [
                   Icon(Icons.groups_outlined, color: dorado, size: 50),
+
                   SizedBox(height: 12),
+
                   Text(
-                    'No hay equipos registrados en esta categoría.',
+                    'No hay equipos registrados '
+                    'en esta categoría.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white,
@@ -1329,6 +1403,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
             LayoutBuilder(
               builder: (context, espacio) {
                 final ancho = espacio.maxWidth < 760 ? 760.0 : espacio.maxWidth;
+
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: SizedBox(
@@ -1337,6 +1412,7 @@ class _TablaGeneralState extends State<TablaGeneral> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         encabezadoColumnas(),
+
                         for (final fila in filas) filaEquipo(fila),
                       ],
                     ),
@@ -1508,10 +1584,14 @@ class _TablaGeneralState extends State<TablaGeneral> {
 
               const SizedBox(height: 10),
 
-              const Text(
-                'RESULTADOS OFICIALES · REGISTRO LOCAL',
+              Text(
+                AmbienteResultadosFirebase.produccion && _firebaseIntegrado
+                    ? 'TEMPORADA $temporada'
+                    : _firebaseIntegrado
+                    ? 'PILOTO FIREBASE · SIN EFECTOS OFICIALES'
+                    : 'RESULTADOS OFICIALES · REGISTRO LOCAL',
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: dorado,
                   fontWeight: FontWeight.bold,
                   fontSize: 11,
@@ -1528,6 +1608,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
 
               const SizedBox(height: 20),
 
+              // ==================================
+              // EXPORTACIÓN PNG E IMPRESIÓN
+              // ==================================
               SizedBox(
                 height: 52,
                 child: ElevatedButton.icon(
@@ -1539,7 +1622,11 @@ class _TablaGeneralState extends State<TablaGeneral> {
                             MaterialPageRoute<void>(
                               builder: (context) => ExportarTablaPng(
                                 torneo: widget.torneo,
-                                categoria: widget.categoria,
+                                categoria:
+                                    _firebaseIntegrado &&
+                                        AmbienteResultadosFirebase.piloto
+                                    ? '${widget.categoria} · PILOTO T$temporada'
+                                    : widget.categoria,
                                 filas: List<FilaTabla>.unmodifiable(filas),
                               ),
                             ),
@@ -1565,16 +1652,11 @@ class _TablaGeneralState extends State<TablaGeneral> {
 
               botonNuevaTemporada(),
 
-              const SizedBox(height: 12),
-
-              botonEliminarEstadisticas(todoElTorneo: false),
-
-              const SizedBox(height: 12),
-
-              botonEliminarEstadisticas(todoElTorneo: true),
-
               const SizedBox(height: 20),
 
+              // ==================================
+              // ACTUALIZAR TABLA
+              // ==================================
               SizedBox(
                 height: 48,
                 child: ElevatedButton.icon(
@@ -1600,6 +1682,9 @@ class _TablaGeneralState extends State<TablaGeneral> {
 
               const SizedBox(height: 12),
 
+              // ==================================
+              // CAMBIAR TORNEO O CATEGORÍA
+              // ==================================
               SizedBox(
                 height: 48,
                 child: OutlinedButton.icon(

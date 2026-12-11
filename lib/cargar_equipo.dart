@@ -3,7 +3,11 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ambiente_resultados_firebase.dart';
 import 'arena_estilo.dart';
+import 'catalogo_firebase.dart';
+import 'modo_catalogo_firebase.dart';
+import 'equipos_firebase.dart';
 
 // ==========================================
 // CARGAR EQUIPOS - ARENA MOUSTACHE
@@ -14,11 +18,7 @@ class CargarEquipo extends StatefulWidget {
   final String? torneo;
   final String? categoria;
 
-  const CargarEquipo({
-    super.key,
-    this.torneo,
-    this.categoria,
-  });
+  const CargarEquipo({super.key, this.torneo, this.categoria});
 
   @override
   State<CargarEquipo> createState() => _CargarEquipoState();
@@ -35,9 +35,13 @@ class _CargarEquipoState extends State<CargarEquipo> {
   bool guardando = false;
   String? error;
 
+  String get claveSeleccion => ModoCatalogoFirebase.activo
+      ? AmbienteResultadosFirebase.seleccion
+      : 'partido_equipos';
+
   bool get filtrosFijos =>
       (widget.torneo?.trim().isNotEmpty ?? false) &&
-          (widget.categoria?.trim().isNotEmpty ?? false);
+      (widget.categoria?.trim().isNotEmpty ?? false);
 
   String normalizar(String texto) =>
       texto.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
@@ -80,17 +84,18 @@ class _CargarEquipoState extends State<CargarEquipo> {
   bool perteneceAlFiltro(Map<String, dynamic> equipo) {
     if (torneoActual == null || categoriaActual == null) return false;
     return normalizar(equipo['torneo']?.toString() ?? '') ==
-        normalizar(torneoActual!) &&
+            normalizar(torneoActual!) &&
         normalizar(equipo['categoria']?.toString() ?? '') ==
             normalizar(categoriaActual!);
   }
 
   List<Map<String, dynamic>> get equiposFiltrados {
     final lista = equipos.where(perteneceAlFiltro).toList();
-    lista.sort((a, b) =>
-        normalizar(a['nombre']?.toString() ?? '').compareTo(
-          normalizar(b['nombre']?.toString() ?? ''),
-        ));
+    lista.sort(
+      (a, b) =>
+          normalizar(a['nombre']?.toString() ?? '')
+              .compareTo(normalizar(b['nombre']?.toString() ?? '')),
+    );
     return lista;
   }
 
@@ -116,20 +121,20 @@ class _CargarEquipoState extends State<CargarEquipo> {
   Future<void> cargarDatos() async {
     try {
       final prefs = SharedPreferencesAsync();
-      final textos = await Future.wait([
-        prefs.getString('equipos'),
-        prefs.getString('torneos_categorias'),
-        prefs.getString('partido_equipos'),
-      ]);
-      final listaEquipos = (jsonDecode(textos[0] ?? '[]') as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      final listaCategorias = (jsonDecode(textos[1] ?? '[]') as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      final seleccion = textos[2] == null
+      final listaEquipos = ModoCatalogoFirebase.activo
+          ? await EquiposFirebase.cargarEquipos()
+          : (jsonDecode(await prefs.getString('equipos') ?? '[]') as List)
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList();
+      final listaCategorias = ModoCatalogoFirebase.activo
+          ? await CatalogoFirebase.cargarCategorias()
+          : (jsonDecode(
+              await prefs.getString('torneos_categorias') ?? '[]',
+            ) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      final textoSeleccion = await prefs.getString(claveSeleccion);
+      final seleccion = textoSeleccion == null
           ? <String, dynamic>{}
-          : Map<String, dynamic>.from(jsonDecode(textos[2]!) as Map);
+          : Map<String, dynamic>.from(jsonDecode(textoSeleccion) as Map);
 
       final torneo = filtrosFijos
           ? widget.torneo!.trim()
@@ -139,10 +144,12 @@ class _CargarEquipoState extends State<CargarEquipo> {
           : seleccion['categoria']?.toString();
 
       bool coincide(Map<String, dynamic> equipo) =>
-          torneo != null && categoria != null &&
-              normalizar(equipo['torneo']?.toString() ?? '') == normalizar(torneo) &&
-              normalizar(equipo['categoria']?.toString() ?? '') ==
-                  normalizar(categoria);
+          torneo != null &&
+          categoria != null &&
+          normalizar(equipo['torneo']?.toString() ?? '') ==
+              normalizar(torneo) &&
+          normalizar(equipo['categoria']?.toString() ?? '') ==
+              normalizar(categoria);
 
       String? idSiValido(dynamic id) {
         if (id == null) return null;
@@ -214,19 +221,23 @@ class _CargarEquipoState extends State<CargarEquipo> {
     try {
       final prefs = SharedPreferencesAsync();
       // Validar nuevamente los equipos almacenados antes de guardar.
-      final textoEquipos = await prefs.getString('equipos');
-      final actuales = (jsonDecode(textoEquipos ?? '[]') as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
+      final actuales = ModoCatalogoFirebase.activo
+          ? await EquiposFirebase.cargarEquipos(
+              torneo: torneoActual!,
+              categoria: categoriaActual!,
+            )
+          : (jsonDecode(await prefs.getString('equipos') ?? '[]') as List)
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList();
       bool valido(String? id) => actuales.any(
-            (e) => e['id']?.toString() == id && perteneceAlFiltro(e),
+        (e) => e['id']?.toString() == id && perteneceAlFiltro(e),
       );
       if (!valido(localId) || !valido(visitanteId)) {
         mensaje('Un equipo ya no está disponible en esta categoría');
         return;
       }
       await prefs.setString(
-        'partido_equipos',
+        claveSeleccion,
         jsonEncode({
           'localId': localId,
           'visitanteId': visitanteId,
@@ -235,6 +246,14 @@ class _CargarEquipoState extends State<CargarEquipo> {
         }),
       );
       if (!mounted) return;
+      if (ModoCatalogoFirebase.activo) {
+        setState(() {
+          equipos = [
+            ...equipos.where((e) => !perteneceAlFiltro(e)),
+            ...actuales,
+          ];
+        });
+      }
       mensaje('Selección guardada correctamente');
     } catch (e) {
       mensaje('No se pudo guardar la selección: $e');
@@ -245,8 +264,7 @@ class _CargarEquipoState extends State<CargarEquipo> {
 
   Widget crearEncabezado() => Column(
     children: [
-      const Icon(Icons.sports_soccer,
-          size: 55, color: ArenaColores.dorado),
+      const Icon(Icons.sports_soccer, size: 55, color: ArenaColores.dorado),
       const SizedBox(height: 12),
       const ArenaTextoMetalico(
         texto: 'SELECCIÓN DE EQUIPOS',
@@ -294,8 +312,12 @@ class _CargarEquipoState extends State<CargarEquipo> {
               children: [
                 const Icon(Icons.emoji_events, color: ArenaColores.rojo),
                 const SizedBox(width: 10),
-                Expanded(child: Text('TORNEO: $t',
-                    style: const TextStyle(fontWeight: FontWeight.w800))),
+                Expanded(
+                  child: Text(
+                    'TORNEO: $t',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -303,8 +325,12 @@ class _CargarEquipoState extends State<CargarEquipo> {
               children: [
                 const Icon(Icons.groups_rounded, color: ArenaColores.rojo),
                 const SizedBox(width: 10),
-                Expanded(child: Text('CATEGORÍA: $c',
-                    style: const TextStyle(fontWeight: FontWeight.w800))),
+                Expanded(
+                  child: Text(
+                    'CATEGORÍA: $c',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
               ],
             ),
           ] else ...[
@@ -318,10 +344,12 @@ class _CargarEquipoState extends State<CargarEquipo> {
                 border: OutlineInputBorder(),
               ),
               items: torneos
-                  .map((valor) => DropdownMenuItem(
-                value: valor,
-                child: Text(valor, overflow: TextOverflow.ellipsis),
-              ))
+                  .map(
+                    (valor) => DropdownMenuItem(
+                      value: valor,
+                      child: Text(valor, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
                   .toList(),
               onChanged: guardando ? null : cambiarTorneo,
             ),
@@ -332,14 +360,19 @@ class _CargarEquipoState extends State<CargarEquipo> {
               isExpanded: true,
               decoration: const InputDecoration(
                 labelText: 'CATEGORÍA *',
-                prefixIcon: Icon(Icons.groups_rounded, color: ArenaColores.rojo),
+                prefixIcon: Icon(
+                  Icons.groups_rounded,
+                  color: ArenaColores.rojo,
+                ),
                 border: OutlineInputBorder(),
               ),
               items: posibles
-                  .map((valor) => DropdownMenuItem(
-                value: valor,
-                child: Text(valor, overflow: TextOverflow.ellipsis),
-              ))
+                  .map(
+                    (valor) => DropdownMenuItem(
+                      value: valor,
+                      child: Text(valor, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
                   .toList(),
               onChanged: guardando || t == null ? null : cambiarCategoria,
             ),
@@ -415,26 +448,35 @@ class _CargarEquipoState extends State<CargarEquipo> {
               isExpanded: true,
               dropdownColor: Colors.white,
               underline: const SizedBox.shrink(),
-              hint: const Text('Selecciona un equipo',
-                  style: TextStyle(color: Color(0xFF756D66))),
-              icon: const Icon(Icons.keyboard_arrow_down,
-                  color: ArenaColores.rojo),
+              hint: const Text(
+                'Selecciona un equipo',
+                style: TextStyle(color: Color(0xFF756D66)),
+              ),
+              icon: const Icon(
+                Icons.keyboard_arrow_down,
+                color: ArenaColores.rojo,
+              ),
               style: const TextStyle(
                 color: ArenaColores.negro,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
               ),
               items: disponibles
-                  .map((e) => DropdownMenuItem<String>(
-                value: e['id'].toString(),
-                child: Text(e['nombre']?.toString() ?? '',
-                    overflow: TextOverflow.ellipsis),
-              ))
+                  .map(
+                    (e) => DropdownMenuItem<String>(
+                      value: e['id'].toString(),
+                      child: Text(
+                        e['nombre']?.toString() ?? '',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
                   .toList(),
-              onChanged: guardando ||
-                  torneoActual == null ||
-                  categoriaActual == null ||
-                  disponibles.isEmpty
+              onChanged:
+                  guardando ||
+                      torneoActual == null ||
+                      categoriaActual == null ||
+                      disponibles.isEmpty
                   ? null
                   : alCambiar,
             ),
@@ -446,10 +488,7 @@ class _CargarEquipoState extends State<CargarEquipo> {
                 disponibles.isEmpty && categoriaActual != null
                     ? 'No hay equipos registrados en esta categoría.'
                     : 'Aún no has seleccionado un equipo.',
-                style: const TextStyle(
-                  color: Color(0xFF756D66),
-                  fontSize: 13,
-                ),
+                style: const TextStyle(color: Color(0xFF756D66), fontSize: 13),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -548,50 +587,48 @@ class _CargarEquipoState extends State<CargarEquipo> {
       body: ArenaFondo(
         child: cargando
             ? const Center(
-          child: CircularProgressIndicator(
-            color: ArenaColores.dorado,
-          ),
-        )
+                child: CircularProgressIndicator(color: ArenaColores.dorado),
+              )
             : error != null
             ? Center(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: ArenaPanel(
-              child: Text(error!, textAlign: TextAlign.center),
-            ),
-          ),
-        )
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: ArenaPanel(
+                    child: Text(error!, textAlign: TextAlign.center),
+                  ),
+                ),
+              )
             : Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1050),
-            child: ListView(
-              padding: const EdgeInsets.all(18),
-              children: [
-                const SizedBox(height: 14),
-                crearEncabezado(),
-                const SizedBox(height: 26),
-                crearFiltros(),
-                const SizedBox(height: 16),
-                crearPanel(
-                  titulo: 'EQUIPO LOCAL',
-                  color: const Color(0xFFB31212),
-                  seleccionado: localId,
-                  alCambiar: (id) => setState(() => localId = id),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1050),
+                  child: ListView(
+                    padding: const EdgeInsets.all(18),
+                    children: [
+                      const SizedBox(height: 14),
+                      crearEncabezado(),
+                      const SizedBox(height: 26),
+                      crearFiltros(),
+                      const SizedBox(height: 16),
+                      crearPanel(
+                        titulo: 'EQUIPO LOCAL',
+                        color: const Color(0xFFB31212),
+                        seleccionado: localId,
+                        alCambiar: (id) => setState(() => localId = id),
+                      ),
+                      const SizedBox(height: 16),
+                      crearPanel(
+                        titulo: 'EQUIPO VISITANTE',
+                        color: const Color(0xFF1F1A17),
+                        seleccionado: visitanteId,
+                        alCambiar: (id) => setState(() => visitanteId = id),
+                      ),
+                      const SizedBox(height: 26),
+                      crearBotonGuardar(),
+                      const SizedBox(height: 35),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 16),
-                crearPanel(
-                  titulo: 'EQUIPO VISITANTE',
-                  color: const Color(0xFF1F1A17),
-                  seleccionado: visitanteId,
-                  alCambiar: (id) => setState(() => visitanteId = id),
-                ),
-                const SizedBox(height: 26),
-                crearBotonGuardar(),
-                const SizedBox(height: 35),
-              ],
-            ),
-          ),
-        ),
+              ),
       ),
     );
   }

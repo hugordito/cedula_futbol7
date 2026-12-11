@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 class RegistroEventos extends StatefulWidget {
@@ -14,8 +13,7 @@ class RegistroEventos extends StatefulWidget {
   });
 
   @override
-  State<RegistroEventos> createState() =>
-      _RegistroEventosState();
+  State<RegistroEventos> createState() => _RegistroEventosState();
 }
 
 class _RegistroEventosState extends State<RegistroEventos> {
@@ -39,15 +37,11 @@ class _RegistroEventosState extends State<RegistroEventos> {
   }
 
   Map<String, dynamic> get equipoActual =>
-      lado == 'local'
-          ? widget.equipoLocal
-          : widget.equipoVisitante;
+      lado == 'local' ? widget.equipoLocal : widget.equipoVisitante;
 
   List<Map<String, dynamic>> get jugadoresActuales =>
       ((equipoActual['jugadores'] as List?) ?? [])
-          .map(
-            (e) => Map<String, dynamic>.from(e as Map),
-      )
+          .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
 
   String nombreTipo(String valor) {
@@ -64,14 +58,11 @@ class _RegistroEventosState extends State<RegistroEventos> {
   }
 
   void mensaje(String texto) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(texto)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
   }
 
   void agregarEvento() {
-    final valorMinuto =
-    int.tryParse(minuto.text.trim());
+    final valorMinuto = int.tryParse(minuto.text.trim());
 
     if (numeroJugador == null) {
       mensaje('Selecciona un jugador');
@@ -83,16 +74,13 @@ class _RegistroEventosState extends State<RegistroEventos> {
       return;
     }
 
-    if ((tipo == 'amarilla' || tipo == 'roja') &&
-        causa.text.trim().isEmpty) {
+    if ((tipo == 'amarilla' || tipo == 'roja') && causa.text.trim().isEmpty) {
       mensaje('Escribe la causa de la tarjeta');
       return;
     }
 
     final jugadores = jugadoresActuales.where(
-          (j) =>
-      int.tryParse(j['numero'].toString()) ==
-          numeroJugador,
+      (j) => int.tryParse(j['numero'].toString()) == numeroJugador,
     );
 
     if (jugadores.isEmpty) {
@@ -123,15 +111,10 @@ class _RegistroEventosState extends State<RegistroEventos> {
     mensaje('Registro agregado');
   }
 
-  String detalleEvento(
-      Map<String, dynamic> evento,
-      ) {
-    final causaEvento =
-    (evento['causa'] ?? '').toString();
+  String detalleEvento(Map<String, dynamic> evento) {
+    final causaEvento = (evento['causa'] ?? '').toString();
 
-    final extra = causaEvento.isEmpty
-        ? ''
-        : ' · $causaEvento';
+    final extra = causaEvento.isEmpty ? '' : ' · $causaEvento';
 
     return '#${evento['numero']} '
         '${evento['jugador']} · '
@@ -166,10 +149,7 @@ class _RegistroEventosState extends State<RegistroEventos> {
         children: [
           const Text(
             'Agregar acontecimiento',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 16),
@@ -180,22 +160,13 @@ class _RegistroEventosState extends State<RegistroEventos> {
             value: tipo,
             isExpanded: true,
             items: const [
-              DropdownMenuItem(
-                value: 'gol',
-                child: Text('Gol'),
-              ),
-              DropdownMenuItem(
-                value: 'falta',
-                child: Text('Falta'),
-              ),
+              DropdownMenuItem(value: 'gol', child: Text('Gol')),
+              DropdownMenuItem(value: 'falta', child: Text('Falta')),
               DropdownMenuItem(
                 value: 'amarilla',
                 child: Text('Tarjeta amarilla'),
               ),
-              DropdownMenuItem(
-                value: 'roja',
-                child: Text('Tarjeta roja'),
-              ),
+              DropdownMenuItem(value: 'roja', child: Text('Tarjeta roja')),
             ],
             onChanged: (valor) {
               if (valor != null) {
@@ -216,15 +187,13 @@ class _RegistroEventosState extends State<RegistroEventos> {
             items: [
               DropdownMenuItem(
                 value: 'local',
-                child: Text(
-                  'LOCAL: ${widget.equipoLocal['nombre']}',
-                ),
+                child: Text('LOCAL: ${widget.equipoLocal['nombre']}'),
               ),
               DropdownMenuItem(
                 value: 'visitante',
                 child: Text(
                   'VISITANTE: '
-                      '${widget.equipoVisitante['nombre']}',
+                  '${widget.equipoVisitante['nombre']}',
                 ),
               ),
             ],
@@ -247,14 +216,11 @@ class _RegistroEventosState extends State<RegistroEventos> {
             isExpanded: true,
             hint: const Text('Selecciona un jugador'),
             items: jugadores.map((jugador) {
-              final numero =
-              int.parse(jugador['numero'].toString());
+              final numero = int.parse(jugador['numero'].toString());
 
               return DropdownMenuItem<int>(
                 value: numero,
-                child: Text(
-                  '#$numero - ${jugador['nombre']}',
-                ),
+                child: Text('#$numero - ${jugador['nombre']}'),
               );
             }).toList(),
             onChanged: (valor) {
@@ -325,10 +291,7 @@ class _RegistroEventosState extends State<RegistroEventos> {
 
           Text(
             'Registros capturados (${eventos.length})',
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 10),
@@ -336,7 +299,7 @@ class _RegistroEventosState extends State<RegistroEventos> {
           if (eventos.isEmpty)
             const Text(
               'Aún no hay goles, tarjetas '
-                  'ni faltas registrados.',
+              'ni faltas registrados.',
             ),
 
           for (int i = 0; i < eventos.length; i++)
@@ -344,19 +307,13 @@ class _RegistroEventosState extends State<RegistroEventos> {
               child: ListTile(
                 title: Text(
                   '${nombreTipo(eventos[i]['tipo'].toString())}'
-                      ' · '
-                      '${eventos[i]['lado'] == 'local'
-                      ? 'Local'
-                      : 'Visitante'}',
+                  ' · '
+                  '${eventos[i]['lado'] == 'local' ? 'Local' : 'Visitante'}',
                 ),
-                subtitle: Text(
-                  detalleEvento(eventos[i]),
-                ),
+                subtitle: Text(detalleEvento(eventos[i])),
                 trailing: IconButton(
                   tooltip: 'Eliminar registro',
-                  icon: const Icon(
-                    Icons.delete_outline,
-                  ),
+                  icon: const Icon(Icons.delete_outline),
                   onPressed: () {
                     setState(() {
                       eventos.removeAt(i);
@@ -371,9 +328,7 @@ class _RegistroEventosState extends State<RegistroEventos> {
           ElevatedButton.icon(
             onPressed: guardarRegistros,
             icon: const Icon(Icons.check),
-            label: const Text(
-              'GUARDAR REGISTROS EN CÉDULA',
-            ),
+            label: const Text('GUARDAR REGISTROS EN CÉDULA'),
           ),
 
           const SizedBox(height: 28),

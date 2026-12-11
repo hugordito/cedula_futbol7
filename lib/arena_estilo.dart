@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 // ==========================================
@@ -34,17 +33,17 @@ class ArenaTextoMetalico extends StatelessWidget {
   Widget build(BuildContext context) {
     final colores = dorado
         ? const [
-      Color(0xFFFFF4C7),
-      Color(0xFFFFCC55),
-      Color(0xFFFFF1A0),
-      Color(0xFFB87513),
-    ]
+            Color(0xFFFFF4C7),
+            Color(0xFFFFCC55),
+            Color(0xFFFFF1A0),
+            Color(0xFFB87513),
+          ]
         : const [
-      Color(0xFFFFFFFF),
-      Color(0xFFC9D0D8),
-      Color(0xFFF6F8FA),
-      Color(0xFFA9B2BC),
-    ];
+            Color(0xFFFFFFFF),
+            Color(0xFFC9D0D8),
+            Color(0xFFF6F8FA),
+            Color(0xFFA9B2BC),
+          ];
 
     return ShaderMask(
       blendMode: BlendMode.srcIn,
@@ -66,11 +65,7 @@ class ArenaTextoMetalico extends StatelessWidget {
           fontWeight: FontWeight.w900,
           letterSpacing: 1.1,
           shadows: const [
-            Shadow(
-              color: Colors.black54,
-              blurRadius: 3,
-              offset: Offset(1, 2),
-            ),
+            Shadow(color: Colors.black54, blurRadius: 3, offset: Offset(1, 2)),
           ],
         ),
       ),
@@ -85,10 +80,7 @@ class ArenaTextoMetalico extends StatelessWidget {
 class ArenaFondo extends StatelessWidget {
   final Widget child;
 
-  const ArenaFondo({
-    super.key,
-    required this.child,
-  });
+  const ArenaFondo({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -97,9 +89,7 @@ class ArenaFondo extends StatelessWidget {
       height: double.infinity,
       decoration: const BoxDecoration(
         image: DecorationImage(
-          image: AssetImage(
-            'assets/ui/fondo_inicio.png',
-          ),
+          image: AssetImage('assets/ui/fondo_inicio.png'),
           fit: BoxFit.cover,
           alignment: Alignment.center,
         ),
@@ -109,9 +99,7 @@ class ArenaFondo extends StatelessWidget {
         children: [
           // Sombreado ligero para ayudar
           // a distinguir los elementos.
-          const ColoredBox(
-            color: Color(0x26000000),
-          ),
+          const ColoredBox(color: Color(0x26000000)),
 
           child,
         ],
@@ -128,19 +116,14 @@ class ArenaBarraSuperior extends StatelessWidget
     implements PreferredSizeWidget {
   final String titulo;
 
-  const ArenaBarraSuperior({
-    super.key,
-    this.titulo = 'CÉDULA FÚTBOL 7',
-  });
+  const ArenaBarraSuperior({super.key, this.titulo = 'CÉDULA FÚTBOL 7'});
 
   @override
-  Size get preferredSize =>
-      const Size.fromHeight(68);
+  Size get preferredSize => const Size.fromHeight(68);
 
   @override
   Widget build(BuildContext context) {
-    final ancho =
-        MediaQuery.sizeOf(context).width;
+    final ancho = MediaQuery.sizeOf(context).width;
 
     final compacto = ancho < 600;
 
@@ -180,10 +163,7 @@ class ArenaBarraSuperior extends StatelessWidget
       ),
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(3),
-        child: Container(
-          height: 3,
-          color: ArenaColores.rojo,
-        ),
+        child: Container(height: 3, color: ArenaColores.rojo),
       ),
     );
   }
@@ -210,9 +190,7 @@ class ArenaPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xF2FFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0x66FFD36B),
-        ),
+        border: Border.all(color: const Color(0x66FFD36B)),
         boxShadow: const [
           BoxShadow(
             color: Colors.black38,

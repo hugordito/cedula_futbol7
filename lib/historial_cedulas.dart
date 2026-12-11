@@ -8,10 +8,26 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import 'almacen_tablas.dart';
 
+import 'almacen_tablas.dart';
+import 'modo_catalogo_firebase.dart';
+import 'cedulas_firebase.dart';
+import 'ambiente_resultados_firebase.dart';
 import 'cedula_tactil.dart';
 import 'arena_estilo.dart';
+import 'motor_tablas.dart';
+
+bool _defaultGuardadoValido(Map<String, dynamic> cedula) {
+  final local = int.tryParse('${cedula['golesLocal']}');
+  final visitante = int.tryParse('${cedula['golesVisitante']}');
+
+  return local != null &&
+      visitante != null &&
+      MotorTablas.marcadorDefaultValido(
+        golesLocal: local,
+        golesVisitante: visitante,
+      );
+}
 
 // ================================================
 // DATOS DE UNA FIRMA LOCALIZADA EN LA HOJA
@@ -55,19 +71,26 @@ class _HistorialCedulasState
 
   Future<void> cargarCedulas() async {
     if (!mounted) return;
+
     setState(() {
       cargando = true;
       error = null;
     });
+
     try {
-      final lista = await AlmacenTablas.cargarHistorial();
+      final lista = ModoCatalogoFirebase.activo
+          ? await CedulasFirebase.cargarHistorialPrueba()
+          : await AlmacenTablas.cargarHistorial();
+
       if (!mounted) return;
+
       setState(() {
         cedulas = lista;
         cargando = false;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         cargando = false;
         error = 'No se pudo cargar el historial: $e';
@@ -89,18 +112,57 @@ class _HistorialCedulasState
     return 'SIN EQUIPO';
   }
 
+  // Mostrar el desempate con los mismos contadores guardados
+  // que utiliza el motor de posiciones. Las marcas X no cuentan.
+  String? resumenShootouts(Map<String, dynamic> cedula) {
+    if (cedula['porDefault'] == true) return null;
+
+    final gl = int.tryParse(MotorTablas.texto(cedula['golesLocal']));
+    final gv = int.tryParse(MotorTablas.texto(cedula['golesVisitante']));
+
+    if (gl == null || gv == null || gl < 0 || gv < 0 || gl != gv) {
+      return null;
+    }
+
+    final sl = int.tryParse(
+      MotorTablas.texto(cedula['shootoutsGolLocal']),
+    );
+    final sv = int.tryParse(
+      MotorTablas.texto(cedula['shootoutsGolVisitante']),
+    );
+
+    if (sl == null || sv == null || sl < 0 || sv < 0) {
+      return 'SHOOTOUTS: SIN RESULTADO REGISTRADO';
+    }
+
+    if (sl == sv) {
+      return 'SHOOTOUTS: $sl - $sv\nSIN GANADOR REGISTRADO';
+    }
+
+    final ganador = nombreEquipo(
+      cedula,
+      sl > sv ? 'equipoLocal' : 'equipoVisitante',
+    );
+
+    return 'SHOOTOUTS: $sl - $sv\nGANADOR: $ganador';
+  }
+
   Future<void> eliminarCedula(
       Map<String, dynamic> cedula,
       ) async {
+    if (cargando || (ModoCatalogoFirebase.activo &&
+        !AmbienteResultadosFirebase.produccion)) return;
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (dialogo) => AlertDialog(
         title: const Text('Eliminar cédula'),
+
         content: const Text(
-          'Se eliminará el documento con sus firmas del historial. '
-              'Los puntos y estadísticas oficiales permanecerán. '
-              'Esta acción no se puede deshacer.',
+          'La cédula desaparecerá del historial y se eliminarán sus firmas. '
+              'Se conservará el registro deportivo: resultados, goleo y '
+              'suspensiones no cambiarán. Esta acción no se puede deshacer.',
         ),
+
         actions: [
           TextButton(
             onPressed: () {
@@ -108,6 +170,7 @@ class _HistorialCedulasState
             },
             child: const Text('CANCELAR'),
           ),
+
           TextButton(
             onPressed: () {
               Navigator.pop(dialogo, true);
@@ -118,16 +181,23 @@ class _HistorialCedulasState
       ),
     );
 
-    if (!mounted || confirmar != true) return;
+    if (!mounted || confirmar != true || cargando) return;
 
+    setState(() => cargando = true);
     try {
-      await AlmacenTablas.eliminarCedula(cedula['id'].toString());
+      final id = cedula['id'].toString();
+      if (ModoCatalogoFirebase.activo) {
+        await CedulasFirebase.eliminarDelHistorial(id);
+      } else {
+        await AlmacenTablas.eliminarCedula(id);
+      }
 
       if (!mounted) return;
 
       await cargarCedulas();
     } catch (e) {
       if (!mounted) return;
+      setState(() => cargando = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -144,13 +214,43 @@ class _HistorialCedulasState
   // ================================================
 
   Widget tarjetaCedula(Map<String, dynamic> cedula) {
-    final local = nombreEquipo(cedula, 'equipoLocal');
-    final visitante = nombreEquipo(cedula, 'equipoVisitante');
+    final local = nombreEquipo(
+      cedula,
+      'equipoLocal',
+    );
+
+    final visitante = nombreEquipo(
+      cedula,
+      'equipoVisitante',
+    );
+
+    // Identificar resultados administrativos.
+
+    final esDefault = cedula['porDefault'] == true;
+    final desempate = resumenShootouts(cedula);
+
+    final textoMarcador = Text(
+      esDefault && !_defaultGuardadoValido(cedula)
+          ? 'MARCADOR: DEFAULT INVÁLIDO'
+          : 'MARCADOR: '
+          '${cedula['golesLocal'] ?? 0} - '
+          '${cedula['golesVisitante'] ?? 0}'
+          '${esDefault ? ' · POR DEFAULT' : ''}',
+
+      style: const TextStyle(
+        color: ArenaColores.rojo,
+        fontSize: 17,
+        fontWeight: FontWeight.w900,
+      ),
+    );
 
     final firmasGuardadas = cedula['firmas'];
+
     final cantidadFirmas = firmasGuardadas is Map
         ? firmasGuardadas.values
-        .where((valor) => valor.toString().isNotEmpty)
+        .where(
+          (valor) => valor.toString().isNotEmpty,
+    )
         .length
         : 0;
 
@@ -158,17 +258,23 @@ class _HistorialCedulasState
       color: const Color(0xFFFCFAF7),
       elevation: 5,
       shadowColor: Colors.black54,
+
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(15),
+
         side: const BorderSide(
           color: ArenaColores.dorado,
           width: 1.5,
         ),
       ),
+
       child: Padding(
         padding: const EdgeInsets.all(15),
+
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment:
+          CrossAxisAlignment.stretch,
+
           children: [
             Row(
               children: [
@@ -177,12 +283,17 @@ class _HistorialCedulasState
                   color: ArenaColores.rojo,
                   size: 23,
                 ),
+
                 const SizedBox(width: 10),
+
                 Expanded(
                   child: Text(
                     '$local VS $visitante',
+
                     maxLines: 2,
+
                     overflow: TextOverflow.ellipsis,
+
                     style: const TextStyle(
                       color: ArenaColores.negro,
                       fontWeight: FontWeight.w900,
@@ -193,50 +304,85 @@ class _HistorialCedulasState
                 ),
               ],
             ),
+
             const SizedBox(height: 9),
+
             const Divider(
               color: Color(0xFFD9B48F),
               height: 1,
             ),
+
             const SizedBox(height: 10),
+
             Text(
               'Torneo: ${cedula['torneo'] ?? ''}',
+
               maxLines: 1,
+
               overflow: TextOverflow.ellipsis,
+
               style: const TextStyle(
                 color: ArenaColores.negro,
                 fontSize: 13,
               ),
             ),
+
             const SizedBox(height: 3),
+
             Text(
               'Fecha: ${cedula['fecha'] ?? ''}',
+
               maxLines: 1,
+
               overflow: TextOverflow.ellipsis,
+
               style: const TextStyle(
                 color: ArenaColores.negro,
                 fontSize: 13,
               ),
             ),
+
             const SizedBox(height: 10),
-            Text(
-              'MARCADOR: '
-                  '${cedula['golesLocal'] ?? 0} - '
-                  '${cedula['golesVisitante'] ?? 0}',
-              style: const TextStyle(
-                color: ArenaColores.rojo,
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
+
+            // Los partidos normales mantienen
+            // exactamente el marcador anterior.
+            // Los default muestran su identificación.
+
+            if (esDefault)
+              FittedBox(
+                alignment: Alignment.centerLeft,
+                fit: BoxFit.scaleDown,
+                child: textoMarcador,
+              )
+            else
+              textoMarcador,
+
+            if (desempate != null) ...[
+              const SizedBox(height: 5),
+              Text(
+                desempate,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: ArenaColores.negro,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
-            ),
+              const SizedBox(height: 5),
+            ],
+
             Text(
               'Firmas: $cantidadFirmas de 6',
+
               style: const TextStyle(
                 color: Color(0xFF665B54),
                 fontSize: 12,
               ),
             ),
+
             const Spacer(),
+
             Row(
               children: [
                 Expanded(
@@ -246,28 +392,42 @@ class _HistorialCedulasState
                         context,
                         MaterialPageRoute<void>(
                           builder: (_) => DetalleCedula(
-                            cedula: Map<String, dynamic>.from(
+                            cedula:
+                            Map<String, dynamic>.from(
                               cedula,
                             ),
                           ),
                         ),
                       );
                     },
+
                     style: ElevatedButton.styleFrom(
                       backgroundColor: ArenaColores.negro,
-                      foregroundColor: ArenaColores.dorado,
+
+                      foregroundColor:
+                      ArenaColores.dorado,
+
                       elevation: 3,
+
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius:
+                        BorderRadius.circular(10),
+
                         side: const BorderSide(
                           color: ArenaColores.dorado,
                           width: 1.2,
                         ),
                       ),
                     ),
-                    icon: const Icon(Icons.visibility, size: 20),
+
+                    icon: const Icon(
+                      Icons.visibility,
+                      size: 20,
+                    ),
+
                     label: const Text(
                       'VER CÉDULA',
+
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
                         letterSpacing: 0.6,
@@ -275,15 +435,22 @@ class _HistorialCedulasState
                     ),
                   ),
                 ),
+
                 const SizedBox(width: 6),
-                IconButton(
-                  tooltip: 'Eliminar cédula',
-                  onPressed: () => eliminarCedula(cedula),
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: ArenaColores.rojo,
+
+                if (!ModoCatalogoFirebase.activo ||
+                    AmbienteResultadosFirebase.produccion)
+                  IconButton(
+                    tooltip: 'Eliminar cédula',
+
+                    onPressed: () =>
+                        eliminarCedula(cedula),
+
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: ArenaColores.rojo,
+                    ),
                   ),
-                ),
               ],
             ),
           ],
@@ -309,25 +476,35 @@ class _HistorialCedulasState
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
+
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 550),
+            constraints: const BoxConstraints(
+              maxWidth: 550,
+            ),
+
             child: ArenaPanel(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+
                 children: [
                   Icon(
                     error != null
                         ? Icons.error_outline
                         : Icons.folder_open,
+
                     size: 50,
                     color: ArenaColores.rojo,
                   ),
+
                   const SizedBox(height: 14),
+
                   Text(
                     error ??
                         'No hay cédulas guardadas.\n'
                             'Crea una nueva cédula y guarda el resultado definitivo.',
+
                     textAlign: TextAlign.center,
+
                     style: const TextStyle(
                       color: ArenaColores.negro,
                       fontSize: 15,
@@ -344,20 +521,30 @@ class _HistorialCedulasState
 
     return LayoutBuilder(
       builder: (context, espacio) {
-        final columnas = espacio.maxWidth >= 760 ? 2 : 1;
+        final columnas =
+        espacio.maxWidth >= 760 ? 2 : 1;
 
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
+            constraints: const BoxConstraints(
+              maxWidth: 1100,
+            ),
+
             child: GridView.builder(
               padding: const EdgeInsets.all(16),
+
               itemCount: cedulas.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+
+              gridDelegate:
+              SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columnas,
-                mainAxisExtent: 265,
+                mainAxisExtent: cedulas.any(
+                      (cedula) => resumenShootouts(cedula) != null,
+                ) ? 335 : 265,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
               ),
+
               itemBuilder: (context, i) {
                 return tarjetaCedula(cedulas[i]);
               },
@@ -374,31 +561,45 @@ class _HistorialCedulasState
       appBar: const ArenaBarraSuperior(
         titulo: 'HISTORIAL DE CÉDULAS',
       ),
+
       body: ArenaFondo(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+              padding: const EdgeInsets.fromLTRB(
+                18,
+                12,
+                18,
+                0,
+              ),
+
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: ArenaTextoMetalico(
-                      texto: 'CÉDULAS GUARDADAS',
+                      texto: ModoCatalogoFirebase.activo && !AmbienteResultadosFirebase.produccion
+                          ? 'CÉDULAS DE PRUEBA' : 'CÉDULAS GUARDADAS',
                       tamano: 21,
                       dorado: true,
                     ),
                   ),
+
                   const SizedBox(width: 12),
+
                   IconButton(
-                    onPressed: cargarCedulas,
+                    onPressed: cargando ? null : cargarCedulas,
+
                     tooltip: 'Actualizar historial',
+
                     style: IconButton.styleFrom(
                       backgroundColor: ArenaColores.negro,
+
                       side: const BorderSide(
                         color: ArenaColores.dorado,
                         width: 1.3,
                       ),
                     ),
+
                     icon: const Icon(
                       Icons.refresh,
                       color: ArenaColores.dorado,
@@ -407,7 +608,10 @@ class _HistorialCedulasState
                 ],
               ),
             ),
-            Expanded(child: contenidoHistorial()),
+
+            Expanded(
+              child: contenidoHistorial(),
+            ),
           ],
         ),
       ),
@@ -438,8 +642,7 @@ class _DetalleCedulaState extends State<DetalleCedula> {
   final ValueNotifier<bool> exportandoPdf =
   ValueNotifier<bool>(false);
 
-  late final Map<String, TextEditingController>
-  campos;
+  late final Map<String, TextEditingController> campos;
 
   late final Map<String, dynamic>? equipoLocal;
   late final Map<String, dynamic>? equipoVisitante;
@@ -448,9 +651,34 @@ class _DetalleCedulaState extends State<DetalleCedula> {
   late final List<Map<String, dynamic>> shootouts;
   late final List<Map<String, dynamic>> faltasBloques;
   late final List<Map<String, dynamic>> marcasVisuales;
+
   late final Map<String, String> firmas;
 
+  // ================================================
+  // RECUPERAR MARCADOR ADMINISTRATIVO
+  // ================================================
+
+  bool get esDefault =>
+      widget.cedula['porDefault'] == true;
+
+  bool get defaultInvalido =>
+      esDefault &&
+          !_defaultGuardadoValido(widget.cedula);
+
+  int? get golesAdministrativosLocal => esDefault
+      ? int.tryParse(
+    '${widget.cedula['golesLocal']}',
+  )
+      : null;
+
+  int? get golesAdministrativosVisitante => esDefault
+      ? int.tryParse(
+    '${widget.cedula['golesVisitante']}',
+  )
+      : null;
+
   // Claves de las firmas originales.
+
   static const List<String> clavesFirmas = [
     'firmaLocal',
     'firmaArbitro1',
@@ -505,8 +733,14 @@ class _DetalleCedulaState extends State<DetalleCedula> {
     shootouts = convertirLista(
       guardada['shootouts'],
     );
-    faltasBloques = convertirLista(guardada['faltasBloques']);
-    marcasVisuales = convertirLista(guardada['marcasVisuales']);
+
+    faltasBloques = convertirLista(
+      guardada['faltasBloques'],
+    );
+
+    marcasVisuales = convertirLista(
+      guardada['marcasVisuales'],
+    );
 
     firmas = convertirFirmas(
       guardada['firmas'],
@@ -531,8 +765,7 @@ class _DetalleCedulaState extends State<DetalleCedula> {
     return valor
         .whereType<Map>()
         .map(
-          (item) =>
-      Map<String, dynamic>.from(item),
+          (item) => Map<String, dynamic>.from(item),
     )
         .toList();
   }
@@ -661,6 +894,17 @@ class _DetalleCedulaState extends State<DetalleCedula> {
   Future<void> guardarPdf() async {
     if (exportandoPdf.value) return;
 
+    // No exportar resultados administrativos
+    // que no cumplan con las reglas oficiales.
+
+    if (defaultInvalido) {
+      mostrarMensaje(
+        'El marcador administrativo guardado no es válido.',
+      );
+
+      return;
+    }
+
     exportandoPdf.value = true;
 
     try {
@@ -685,6 +929,7 @@ class _DetalleCedulaState extends State<DetalleCedula> {
 
       // Identificamos las imágenes originales
       // de las firmas y sus coordenadas.
+
       final firmasLocalizadas = localizarFirmas(
         objeto,
       );
@@ -702,6 +947,7 @@ class _DetalleCedulaState extends State<DetalleCedula> {
 
       // Capturamos la misma hoja que aparece
       // dentro de HISTORIAL.
+
       final escala = math.min(
         2.0,
         math.min(
@@ -734,6 +980,7 @@ class _DetalleCedulaState extends State<DetalleCedula> {
       final imagenHoja = pw.MemoryImage(pngHoja);
 
       // Formato A4 vertical.
+
       final anchoPagina = PdfPageFormat.a4.width;
       final altoPagina = PdfPageFormat.a4.height;
 
@@ -754,16 +1001,18 @@ class _DetalleCedulaState extends State<DetalleCedula> {
       final margenY =
           (altoPagina - altoDibujado) / 2;
 
-      // Aquí está la corrección:
       // pw.Positioned recibe la ubicación.
       // pw.SizedBox recibe el ancho y alto.
+
       final capasPdf = <pw.Widget>[
         pw.Positioned(
           left: margenX,
           top: margenY,
+
           child: pw.SizedBox(
             width: anchoDibujado,
             height: altoDibujado,
+
             child: pw.Image(
               imagenHoja,
               fit: pw.BoxFit.fill,
@@ -774,6 +1023,7 @@ class _DetalleCedulaState extends State<DetalleCedula> {
 
       // Incorporar los PNG de las firmas
       // sobre sus posiciones originales.
+
       for (final firma in firmasLocalizadas) {
         final rectangulo = firma.rectangulo;
 
@@ -796,16 +1046,18 @@ class _DetalleCedulaState extends State<DetalleCedula> {
           );
         }
 
-        // Segunda corrección:
         // Las medidas también pertenecen
         // a pw.SizedBox, no a pw.Positioned.
+
         capasPdf.add(
           pw.Positioned(
             left: izquierda,
             top: arriba,
+
             child: pw.SizedBox(
               width: ancho,
               height: alto,
+
               child: pw.Image(
                 pw.MemoryImage(firma.imagen),
                 fit: pw.BoxFit.contain,
@@ -819,6 +1071,7 @@ class _DetalleCedulaState extends State<DetalleCedula> {
         pw.Page(
           pageFormat: PdfPageFormat.a4,
           margin: pw.EdgeInsets.zero,
+
           build: (_) => pw.Stack(
             fit: pw.StackFit.expand,
             children: capasPdf,
@@ -867,19 +1120,42 @@ class _DetalleCedulaState extends State<DetalleCedula> {
   Widget hojaOriginal() {
     return RepaintBoundary(
       key: capturaKey,
+
       child: IgnorePointer(
         ignoring: true,
+
         child: SizedBox(
           width: 870,
+
           child: CedulaTactil(
             campos: campos,
+
             equipoLocal: equipoLocal,
             equipoVisitante: equipoVisitante,
+
             eventos: eventos,
             shootouts: shootouts,
             faltasBloques: faltasBloques,
             marcasVisuales: marcasVisuales,
             firmas: firmas,
+
+            // ====================================
+            // MARCADOR ADMINISTRATIVO GUARDADO
+            // ====================================
+
+            // Si es un partido normal, estos
+            // parámetros reciben null.
+            // Si es default, reciben el marcador
+            // oficial que se guardó.
+
+            golesAdministrativosLocal:
+            golesAdministrativosLocal,
+
+            golesAdministrativosVisitante:
+            golesAdministrativosVisitante,
+
+            // El historial permanece en modo
+            // de solo lectura.
 
             onCamposActualizados: () {},
 
@@ -911,54 +1187,106 @@ class _DetalleCedulaState extends State<DetalleCedula> {
 
   // ================================================
   // DETALLE CON DISEÑO ARENA MOUSTACHE
-  // LA HOJA Y LA GENERACIÓN DEL PDF NO CAMBIAN
   // ================================================
 
   @override
   Widget build(BuildContext context) {
+    // Protección contra resultados administrativos
+    // incompletos o incorrectos.
+
+    if (defaultInvalido) {
+      return Scaffold(
+        appBar: const ArenaBarraSuperior(
+          titulo: 'CÉDULA GUARDADA',
+        ),
+
+        body: ArenaFondo(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+
+              child: ArenaPanel(
+                child: const Text(
+                  'El marcador administrativo guardado no es válido. '
+                      'No se puede visualizar ni exportar esta cédula.',
+
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: const ArenaBarraSuperior(
         titulo: 'CÉDULA GUARDADA',
       ),
+
       body: ArenaFondo(
         child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.all(12),
+
               child: SizedBox(
                 width: double.infinity,
                 height: 48,
+
                 child: ValueListenableBuilder<bool>(
                   valueListenable: exportandoPdf,
+
                   builder: (context, ocupada, _) {
                     return ElevatedButton.icon(
-                      onPressed: ocupada ? null : guardarPdf,
+                      onPressed:
+                      ocupada ? null : guardarPdf,
+
                       style: ElevatedButton.styleFrom(
                         backgroundColor: ArenaColores.negro,
-                        foregroundColor: ArenaColores.dorado,
-                        disabledBackgroundColor: const Color(0xFF625858),
-                        disabledForegroundColor: Colors.white70,
+
+                        foregroundColor:
+                        ArenaColores.dorado,
+
+                        disabledBackgroundColor:
+                        const Color(0xFF625858),
+
+                        disabledForegroundColor:
+                        Colors.white70,
+
                         elevation: 4,
+
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius:
+                          BorderRadius.circular(12),
+
                           side: const BorderSide(
                             color: ArenaColores.dorado,
                             width: 1.5,
                           ),
                         ),
                       ),
+
                       icon: ocupada
                           ? const SizedBox(
                         width: 19,
                         height: 19,
-                        child: CircularProgressIndicator(
+
+                        child:
+                        CircularProgressIndicator(
                           strokeWidth: 2,
                           color: ArenaColores.dorado,
                         ),
                       )
-                          : const Icon(Icons.picture_as_pdf),
+                          : const Icon(
+                        Icons.picture_as_pdf,
+                      ),
+
                       label: Text(
-                        ocupada ? 'GENERANDO PDF...' : 'GUARDAR PDF',
+                        ocupada
+                            ? 'GENERANDO PDF...'
+                            : 'GUARDAR PDF',
+
                         style: const TextStyle(
                           fontWeight: FontWeight.w900,
                           letterSpacing: 0.7,
@@ -969,24 +1297,35 @@ class _DetalleCedulaState extends State<DetalleCedula> {
                 ),
               ),
             ),
+
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+              ),
+
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 9,
                 ),
+
                 decoration: BoxDecoration(
                   color: const Color(0xD91B0505),
-                  borderRadius: BorderRadius.circular(10),
+
+                  borderRadius:
+                  BorderRadius.circular(10),
+
                   border: Border.all(
                     color: const Color(0x80FFD36B),
                   ),
                 ),
+
                 child: const Text(
                   'Vista de la cédula original. '
                       'Desliza para recorrer la hoja.',
+
                   textAlign: TextAlign.center,
+
                   style: TextStyle(
                     fontSize: 12,
                     color: Colors.white,
@@ -994,28 +1333,23 @@ class _DetalleCedulaState extends State<DetalleCedula> {
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, espacio) {
-                  final ancho = math.max(
-                    espacio.maxWidth,
-                    870.0,
-                  );
 
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.vertical,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(
-                        width: ancho,
-                        child: Center(
-                          child: hojaOriginal(),
-                        ),
-                      ),
+            const SizedBox(height: 6),
+
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.vertical,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topCenter,
+                    // Mantener la captura original del PDF a 870 px.
+                    child: SizedBox(
+                      width: 870,
+                      child: hojaOriginal(),
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
             ),
           ],

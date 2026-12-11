@@ -1,4 +1,3 @@
-
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,30 +7,23 @@ class FirmaDialog extends StatefulWidget {
   final String titulo;
   final Uint8List? firmaAnterior;
 
-  const FirmaDialog({
-    super.key,
-    required this.titulo,
-    this.firmaAnterior,
-  });
+  const FirmaDialog({super.key, required this.titulo, this.firmaAnterior});
 
   static Future<Uint8List?> abrir(
-      BuildContext context, {
-        required String titulo,
-        Uint8List? firmaAnterior,
-      }) {
+    BuildContext context, {
+    required String titulo,
+    Uint8List? firmaAnterior,
+  }) {
     return showModalBottomSheet<Uint8List>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => FirmaDialog(
-        titulo: titulo,
-        firmaAnterior: firmaAnterior,
-      ),
+      builder: (context) =>
+          FirmaDialog(titulo: titulo, firmaAnterior: firmaAnterior),
     );
   }
 
   @override
-  State<FirmaDialog> createState() =>
-      _FirmaDialogState();
+  State<FirmaDialog> createState() => _FirmaDialogState();
 }
 
 class _FirmaDialogState extends State<FirmaDialog> {
@@ -58,11 +50,7 @@ class _FirmaDialogState extends State<FirmaDialog> {
     if (controlador.isEmpty || guardando) {
       if (controlador.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Primero dibuja tu firma',
-            ),
-          ),
+          const SnackBar(content: Text('Primero dibuja tu firma')),
         );
       }
       return;
@@ -82,18 +70,13 @@ class _FirmaDialogState extends State<FirmaDialog> {
       // Esto evita recortar trazos cuando
       // el usuario firma en pantallas anchas.
 
-      final Uint8List? imagen =
-      await controlador.toPngBytes();
+      final Uint8List? imagen = await controlador.toPngBytes();
 
       if (!mounted) return;
 
       if (imagen == null || imagen.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No se pudo generar la firma',
-            ),
-          ),
+          const SnackBar(content: Text('No se pudo generar la firma')),
         );
         return;
       }
@@ -102,13 +85,8 @@ class _FirmaDialogState extends State<FirmaDialog> {
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Error al guardar firma: $e',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error al guardar firma: $e')));
     } finally {
       if (mounted) {
         setState(() {
@@ -135,23 +113,19 @@ class _FirmaDialogState extends State<FirmaDialog> {
         padding: const EdgeInsets.all(18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment:
-          CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               widget.titulo,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 8),
 
             const Text(
               'Dibuja tu firma dentro del recuadro '
-                  'utilizando el dedo o lápiz táctil.',
+              'utilizando el dedo o lápiz táctil.',
               textAlign: TextAlign.center,
             ),
 
@@ -159,25 +133,18 @@ class _FirmaDialogState extends State<FirmaDialog> {
             if (widget.firmaAnterior != null) ...[
               const SizedBox(height: 12),
 
-              const Text(
-                'Firma guardada anteriormente:',
-              ),
+              const Text('Firma guardada anteriormente:'),
 
               SizedBox(
                 height: 65,
-                child: Image.memory(
-                  widget.firmaAnterior!,
-                  fit: BoxFit.contain,
-                ),
+                child: Image.memory(widget.firmaAnterior!, fit: BoxFit.contain),
               ),
 
               const Text(
                 'Si guardas una firma nueva, '
-                    'reemplazará la anterior.',
+                'reemplazará la anterior.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                ),
+                style: TextStyle(fontSize: 12),
               ),
             ],
 
@@ -186,17 +153,12 @@ class _FirmaDialogState extends State<FirmaDialog> {
             // =================================
             // ÁREA TÁCTIL PARA FIRMAR
             // =================================
-
             LayoutBuilder(
               builder: (context, espacio) {
                 return Container(
                   decoration: BoxDecoration(
-                    border: Border.all(
-                      color: Colors.grey,
-                      width: 2,
-                    ),
-                    borderRadius:
-                    BorderRadius.circular(10),
+                    border: Border.all(color: Colors.grey, width: 2),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Signature(
                     controller: controlador,
@@ -213,7 +175,6 @@ class _FirmaDialogState extends State<FirmaDialog> {
             // =================================
             // BOTONES DE ACCIÓN
             // =================================
-
             Row(
               children: [
                 Expanded(
@@ -223,12 +184,8 @@ class _FirmaDialogState extends State<FirmaDialog> {
                         controlador.clear();
                       });
                     },
-                    icon: const Icon(
-                      Icons.delete,
-                    ),
-                    label: const Text(
-                      'BORRAR',
-                    ),
+                    icon: const Icon(Icons.delete),
+                    label: const Text('BORRAR'),
                   ),
                 ),
 
@@ -236,15 +193,9 @@ class _FirmaDialogState extends State<FirmaDialog> {
 
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: guardando
-                        ? null
-                        : guardarFirma,
-                    icon: const Icon(
-                      Icons.save,
-                    ),
-                    label: const Text(
-                      'GUARDAR',
-                    ),
+                    onPressed: guardando ? null : guardarFirma,
+                    icon: const Icon(Icons.save),
+                    label: const Text('GUARDAR'),
                   ),
                 ),
               ],
@@ -256,9 +207,7 @@ class _FirmaDialogState extends State<FirmaDialog> {
               onPressed: () {
                 Navigator.pop(context);
               },
-              child: const Text(
-                'CANCELAR',
-              ),
+              child: const Text('CANCELAR'),
             ),
           ],
         ),

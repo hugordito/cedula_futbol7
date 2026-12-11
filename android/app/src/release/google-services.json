@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "698855221542",
+    "project_id": "arena-moustache-produccion",
+    "storage_bucket": "arena-moustache-produccion.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:698855221542:android:305e3cbb85736e165a39e7",
+        "android_client_info": {
+          "package_name": "com.example.cedula_futbol7"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBTctMB0z8MvP-2PqZb5l-hk43aKl3otgQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

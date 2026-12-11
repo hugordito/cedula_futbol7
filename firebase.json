@@ -1,1 +1,50 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"arena-moustache","appId":"1:845224550124:android:487c11397259a370f78fc9","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"arena-moustache","configurations":{"android":"1:845224550124:android:487c11397259a370f78fc9","web":"1:845224550124:web:b0c40cae8a9fd89af78fc9"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "arena-moustache",
+          "appId": "1:845224550124:android:487c11397259a370f78fc9",
+          "fileOutput": "android/app/google-services.json"
+        },
+        "buildConfigurations": {
+          "src\\release": {
+            "projectId": "arena-moustache-produccion",
+            "appId": "1:698855221542:android:305e3cbb85736e165a39e7",
+            "fileOutput": "android/app/src/release/google-services.json"
+          }
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "arena-moustache",
+          "configurations": {
+            "android": "1:845224550124:android:487c11397259a370f78fc9",
+            "web": "1:845224550124:web:b0c40cae8a9fd89af78fc9"
+          }
+        },
+        "lib/firebase_options_produccion.dart": {
+          "projectId": "arena-moustache-produccion",
+          "configurations": {
+            "android": "1:698855221542:android:305e3cbb85736e165a39e7",
+            "web": "1:698855221542:web:48e4227427c64f1d5a39e7"
+          }
+        }
+      }
+    }
+  },
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

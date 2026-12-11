@@ -6,6 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'arena_estilo.dart';
 import 'almacen_tablas.dart';
 import 'permisos_arena.dart';
+import 'identidad_jugador.dart';
+import 'catalogo_firebase.dart';
+import 'modo_catalogo_firebase.dart';
 
 // ==========================================
 // EDITAR EQUIPO - ARENA MOUSTACHE
@@ -238,13 +241,14 @@ class _EditarEquipoState extends State<EditarEquipo> {
     });
 
     try {
-      final prefs = SharedPreferencesAsync();
-
-      final datosCategorias = await prefs.getString(_claveCategorias);
-
-      final equiposCargados = await AlmacenTablas.cargarEquipos();
-
-      final categoriasCargadas = _leerRegistros(datosCategorias);
+      final categoriasCargadas = ModoCatalogoFirebase.activo
+          ? await CatalogoFirebase.cargarCategorias()
+          : _leerRegistros(
+              await SharedPreferencesAsync().getString(_claveCategorias),
+            );
+      final equiposCargados = ModoCatalogoFirebase.activo
+          ? await ModoCatalogoFirebase.cargarEquiposEdicion()
+          : await AlmacenTablas.cargarEquipos();
 
       if (!mounted) return;
 
@@ -716,6 +720,7 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
   late final TextEditingController nombreEquipo;
   late final List<TextEditingController> numeros;
   late final List<TextEditingController> nombres;
+  final idsJugadores = List<String?>.filled(maxJugadores, null);
 
   List<Map<String, dynamic>> categoriasRegistradas = [];
 
@@ -724,6 +729,7 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
 
   bool cargandoCategorias = true;
   bool clasificacionModificada = false;
+  bool get puedeCambiarClasificacion => widget.puedeAdministrar;
   bool guardando = false;
 
   String? errorCategorias;
@@ -742,6 +748,8 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
 
     for (int i = 0; i < jugadores.length && i < maxJugadores; i++) {
       final jugador = jugadores[i] as Map;
+      final id = IdentidadJugador.leer(jugador['id']);
+      idsJugadores[i] = id.isEmpty ? null : id;
 
       numeros[i].text = _texto(jugador['numero']);
 
@@ -764,11 +772,11 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
     });
 
     try {
-      final prefs = SharedPreferencesAsync();
-
-      final datos = await prefs.getString(_claveCategorias);
-
-      final registros = _leerRegistros(datos);
+      final registros = ModoCatalogoFirebase.activo
+          ? await CatalogoFirebase.cargarCategorias()
+          : _leerRegistros(
+              await SharedPreferencesAsync().getString(_claveCategorias),
+            );
 
       final torneoActual = _texto(widget.equipo['torneo']);
 
@@ -851,7 +859,7 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
   // ==========================================
 
   void cambiarTorneo(String? valor) {
-    if (!widget.puedeAdministrar) return;
+    if (!puedeCambiarClasificacion) return;
     setState(() {
       torneoSeleccionado = valor;
       categoriaIdSeleccionada = null;
@@ -897,7 +905,7 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
           child: Text(torneo, overflow: TextOverflow.ellipsis),
         );
       }).toList(),
-      onChanged: !widget.puedeAdministrar || cargandoCategorias || guardando
+      onChanged: !puedeCambiarClasificacion || cargandoCategorias || guardando
           ? null
           : cambiarTorneo,
     );
@@ -918,7 +926,7 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
         );
       }).toList(),
       onChanged:
-          !widget.puedeAdministrar ||
+          !puedeCambiarClasificacion ||
               cargandoCategorias ||
               guardando ||
               torneoSeleccionado == null
@@ -957,7 +965,9 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
         ),
         const SizedBox(height: 10),
         Text(
-          widget.puedeAdministrar
+          ModoCatalogoFirebase.activo && widget.puedeAdministrar
+              ? 'Solo se puede cambiar de clasificación un equipo sin partidos guardados.'
+              : widget.puedeAdministrar
               ? 'Puedes conservar el torneo y la categoría actuales. Solo cambia estos campos si lo necesitas.'
               : 'Solo el administrador puede cambiar el torneo o la categoría.',
           style: const TextStyle(color: Color(0xFF655C54), fontSize: 12),
@@ -1004,7 +1014,11 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
 
       usados.add(numero);
 
-      jugadores.add({'numero': numero, 'nombre': nombreTexto});
+      jugadores.add({
+        'id': idsJugadores[i] ??= IdentidadJugador.nueva(),
+        'numero': numero,
+        'nombre': nombreTexto,
+      });
     }
 
     if (jugadores.isEmpty) {
@@ -1051,6 +1065,48 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
     });
 
     try {
+      if (ModoCatalogoFirebase.activo) {
+        Map<String, dynamic>? destino;
+        if (clasificacionModificada) {
+          for (final registro in categoriasDelTorneo) {
+            if (_texto(registro['id']) == categoriaIdSeleccionada) {
+              destino = registro;
+              break;
+            }
+          }
+          if (destino == null) {
+            throw const FormatException(
+              'La categoría destino no está disponible.',
+            );
+          }
+          final cambioReal =
+              _normalizar(_texto(destino['torneo'])) !=
+                  _normalizar(_texto(widget.equipo['torneo'])) ||
+              _normalizar(_texto(destino['categoria'])) !=
+                  _normalizar(_texto(widget.equipo['categoria']));
+          if (cambioReal) {
+            final confirmar = await confirmarOperacion(
+              titulo: 'CAMBIAR CLASIFICACIÓN',
+              mensaje:
+                  'El equipo pasará a ${destino['torneo']} · '
+                  '${destino['categoria']}. Los partidos anteriores permanecerán '
+                  'en su clasificación original. Se conservarán los identificadores. '
+                  'Si tiene sanciones pendientes, no podrá trasladarse.',
+              accion: 'CAMBIAR',
+            );
+            if (!mounted || !confirmar) return;
+          }
+        }
+        await ModoCatalogoFirebase.actualizarPlantilla(
+          original: widget.equipo,
+          nombre: nombre,
+          jugadores: jugadores,
+          destino: destino,
+        );
+        if (!mounted) return;
+        Navigator.pop(context, true);
+        return;
+      }
       final prefs = SharedPreferencesAsync();
 
       final equipos = await AlmacenTablas.cargarEquipos();
@@ -1240,16 +1296,25 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
     setState(() => guardando = true);
     try {
       final confirmar = await confirmarOperacion(
-        titulo: 'ELIMINAR EQUIPO',
-        mensaje:
-            'Se eliminará definitivamente ${_texto(widget.equipo['nombre'])}, '
-            'su plantilla y sus estadísticas. Esta acción no se puede deshacer. '
-            'Se conservan las cédulas y los puntos de sus antiguos rivales.',
-        accion: 'ELIMINAR',
+        titulo: ModoCatalogoFirebase.activo
+            ? 'DAR DE BAJA EQUIPO'
+            : 'ELIMINAR EQUIPO',
+        mensaje: ModoCatalogoFirebase.activo
+            ? '${_texto(widget.equipo['nombre'])} dejará de estar disponible '
+                  'para nuevos partidos. Se conservarán su plantilla archivada, '
+                  'cédulas y sanciones anteriores. No se puede reactivar desde esta pantalla.'
+            : 'Se eliminará definitivamente ${_texto(widget.equipo['nombre'])}, '
+                  'su plantilla y sus estadísticas. Esta acción no se puede deshacer. '
+                  'Se conservan las cédulas y los puntos de sus antiguos rivales.',
+        accion: ModoCatalogoFirebase.activo ? 'DAR DE BAJA' : 'ELIMINAR',
         eliminar: true,
       );
       if (!mounted || !confirmar) return;
-      await AlmacenTablas.eliminarEquipo(_texto(widget.equipo['id']));
+      if (ModoCatalogoFirebase.activo) {
+        await ModoCatalogoFirebase.darDeBaja(original: widget.equipo);
+      } else {
+        await AlmacenTablas.eliminarEquipo(_texto(widget.equipo['id']));
+      }
       if (!mounted) return;
       Navigator.pop(context, true);
     } catch (e) {
@@ -1567,9 +1632,11 @@ class _FormularioEditarEquipoState extends State<FormularioEditarEquipo> {
             child: OutlinedButton.icon(
               onPressed: guardando ? null : eliminarEquipoDefinitivamente,
               icon: const Icon(Icons.delete_outline),
-              label: const Text(
-                'ELIMINAR EQUIPO',
-                style: TextStyle(fontWeight: FontWeight.w900),
+              label: Text(
+                ModoCatalogoFirebase.activo
+                    ? 'DAR DE BAJA EQUIPO'
+                    : 'ELIMINAR EQUIPO',
+                style: const TextStyle(fontWeight: FontWeight.w900),
               ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: ArenaColores.rojo,

@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arena_estilo.dart';
+import 'catalogo_firebase.dart';
+import 'modo_catalogo_firebase.dart';
+import 'equipos_firebase.dart';
 import 'almacen_tablas.dart';
 
 // ==========================================
@@ -15,14 +18,11 @@ class EquiposGuardados extends StatefulWidget {
   const EquiposGuardados({super.key});
 
   @override
-  State<EquiposGuardados> createState() =>
-      _EquiposGuardadosState();
+  State<EquiposGuardados> createState() => _EquiposGuardadosState();
 }
 
-class _EquiposGuardadosState
-    extends State<EquiposGuardados> {
-  static const String claveCategorias =
-      'torneos_categorias';
+class _EquiposGuardadosState extends State<EquiposGuardados> {
+  static const String claveCategorias = 'torneos_categorias';
 
   List<Map<String, dynamic>> categorias = [];
   List<Map<String, dynamic>> equipos = [];
@@ -44,10 +44,7 @@ class _EquiposGuardadosState
   // ==========================================
 
   String normalizar(String texto) {
-    return texto
-        .trim()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .toLowerCase();
+    return texto.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
   }
 
   // ==========================================
@@ -61,21 +58,17 @@ class _EquiposGuardadosState
     });
 
     try {
-      final prefs = SharedPreferencesAsync();
-
-      final textoCategorias =
-      await prefs.getString(claveCategorias);
-
-      final categoriasCargadas =
-      (jsonDecode(textoCategorias ?? '[]') as List)
-          .map(
-            (item) => Map<String, dynamic>.from(
-          item as Map,
-        ),
-      )
-          .toList();
-
-      final equiposCargados = await AlmacenTablas.cargarEquipos();
+      final categoriasCargadas = ModoCatalogoFirebase.activo
+          ? await CatalogoFirebase.cargarCategorias()
+          : (jsonDecode(
+                  await SharedPreferencesAsync().getString(claveCategorias) ??
+                      '[]',
+                ) as List)
+                .map((item) => Map<String, dynamic>.from(item as Map))
+                .toList();
+      final equiposCargados = ModoCatalogoFirebase.activo
+          ? await EquiposFirebase.cargarEquipos()
+          : await AlmacenTablas.cargarEquipos();
 
       if (!mounted) return;
 
@@ -106,22 +99,15 @@ class _EquiposGuardadosState
     final unicos = <String, String>{};
 
     for (final registro in categorias) {
-      final torneo =
-          registro['torneo']?.toString().trim() ?? '';
+      final torneo = registro['torneo']?.toString().trim() ?? '';
 
       if (torneo.isEmpty) continue;
 
-      unicos.putIfAbsent(
-        normalizar(torneo),
-            () => torneo,
-      );
+      unicos.putIfAbsent(normalizar(torneo), () => torneo);
     }
 
     return unicos.values.toList()
-      ..sort(
-            (a, b) =>
-            normalizar(a).compareTo(normalizar(b)),
-      );
+      ..sort((a, b) => normalizar(a).compareTo(normalizar(b)));
   }
 
   // ==========================================
@@ -136,30 +122,21 @@ class _EquiposGuardadosState
     final unicas = <String, String>{};
 
     for (final registro in categorias) {
-      final torneo =
-          registro['torneo']?.toString() ?? '';
+      final torneo = registro['torneo']?.toString() ?? '';
 
-      if (normalizar(torneo) !=
-          normalizar(torneoSeleccionado!)) {
+      if (normalizar(torneo) != normalizar(torneoSeleccionado!)) {
         continue;
       }
 
-      final categoria =
-          registro['categoria']?.toString().trim() ?? '';
+      final categoria = registro['categoria']?.toString().trim() ?? '';
 
       if (categoria.isEmpty) continue;
 
-      unicas.putIfAbsent(
-        normalizar(categoria),
-            () => categoria,
-      );
+      unicas.putIfAbsent(normalizar(categoria), () => categoria);
     }
 
     return unicas.values.toList()
-      ..sort(
-            (a, b) =>
-            normalizar(a).compareTo(normalizar(b)),
-      );
+      ..sort((a, b) => normalizar(a).compareTo(normalizar(b)));
   }
 
   // ==========================================
@@ -167,35 +144,26 @@ class _EquiposGuardadosState
   // ==========================================
 
   List<Map<String, dynamic>> get equiposFiltrados {
-    if (torneoSeleccionado == null ||
-        categoriaSeleccionada == null) {
+    if (torneoSeleccionado == null || categoriaSeleccionada == null) {
       return [];
     }
 
     final lista = equipos.where((equipo) {
-      final torneo =
-          equipo['torneo']?.toString() ?? '';
+      final torneo = equipo['torneo']?.toString() ?? '';
 
-      final categoria =
-          equipo['categoria']?.toString() ?? '';
+      final categoria = equipo['categoria']?.toString() ?? '';
 
-      return normalizar(torneo) ==
-          normalizar(torneoSeleccionado!) &&
-          normalizar(categoria) ==
-              normalizar(categoriaSeleccionada!);
+      return normalizar(torneo) == normalizar(torneoSeleccionado!) &&
+          normalizar(categoria) == normalizar(categoriaSeleccionada!);
     }).toList();
 
     // Orden alfabético por nombre de equipo.
     lista.sort((a, b) {
-      final nombreA =
-          a['nombre']?.toString() ?? '';
+      final nombreA = a['nombre']?.toString() ?? '';
 
-      final nombreB =
-          b['nombre']?.toString() ?? '';
+      final nombreB = b['nombre']?.toString() ?? '';
 
-      return normalizar(nombreA).compareTo(
-        normalizar(nombreB),
-      );
+      return normalizar(nombreA).compareTo(normalizar(nombreB));
     });
 
     return lista;
@@ -211,8 +179,7 @@ class _EquiposGuardadosState
   }) {
     return InputDecoration(
       labelText: titulo,
-      floatingLabelBehavior:
-      FloatingLabelBehavior.always,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
 
       labelStyle: const TextStyle(
         color: ArenaColores.negro,
@@ -228,44 +195,29 @@ class _EquiposGuardadosState
         letterSpacing: 0.5,
       ),
 
-      prefixIcon: Icon(
-        icono,
-        color: ArenaColores.rojo,
-      ),
+      prefixIcon: Icon(icono, color: ArenaColores.rojo),
 
       filled: true,
       fillColor: Colors.white,
       isDense: true,
 
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 16,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
 
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
 
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: Color(0xFFD9B48F),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFD9B48F)),
       ),
 
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: ArenaColores.rojo,
-          width: 1.5,
-        ),
+        borderSide: const BorderSide(color: ArenaColores.rojo, width: 1.5),
       ),
 
       disabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: Color(0xFFBDBDBD),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFBDBDBD)),
       ),
     );
   }
@@ -284,18 +236,12 @@ class _EquiposGuardadosState
         icono: Icons.emoji_events,
       ),
 
-      hint: const Text(
-        'Selecciona un torneo',
-        overflow: TextOverflow.ellipsis,
-      ),
+      hint: const Text('Selecciona un torneo', overflow: TextOverflow.ellipsis),
 
       items: torneosDisponibles.map((torneo) {
         return DropdownMenuItem<String>(
           value: torneo,
-          child: Text(
-            torneo,
-            overflow: TextOverflow.ellipsis,
-          ),
+          child: Text(torneo, overflow: TextOverflow.ellipsis),
         );
       }).toList(),
 
@@ -317,9 +263,7 @@ class _EquiposGuardadosState
 
   Widget selectorCategoria() {
     return DropdownButtonFormField<String>(
-      key: ValueKey(
-        'categoria_${torneoSeleccionado ?? "ninguno"}',
-      ),
+      key: ValueKey('categoria_${torneoSeleccionado ?? "ninguno"}'),
 
       initialValue: categoriaSeleccionada,
       isExpanded: true,
@@ -337,20 +281,17 @@ class _EquiposGuardadosState
       items: categoriasDisponibles.map((categoria) {
         return DropdownMenuItem<String>(
           value: categoria,
-          child: Text(
-            categoria,
-            overflow: TextOverflow.ellipsis,
-          ),
+          child: Text(categoria, overflow: TextOverflow.ellipsis),
         );
       }).toList(),
 
       onChanged: torneoSeleccionado == null
           ? null
           : (String? valor) {
-        setState(() {
-          categoriaSeleccionada = valor;
-        });
-      },
+              setState(() {
+                categoriaSeleccionada = valor;
+              });
+            },
     );
   }
 
@@ -361,15 +302,11 @@ class _EquiposGuardadosState
   Widget panelFiltros() {
     return ArenaPanel(
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Row(
             children: [
-              Icon(
-                Icons.filter_list,
-                color: ArenaColores.rojo,
-              ),
+              Icon(Icons.filter_list, color: ArenaColores.rojo),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -413,7 +350,7 @@ class _EquiposGuardadosState
             const SizedBox(height: 15),
             const Text(
               'Todavía no hay torneos ni '
-                  'categorías registrados.',
+              'categorías registrados.',
               style: TextStyle(
                 color: ArenaColores.rojo,
                 fontWeight: FontWeight.w600,
@@ -429,14 +366,10 @@ class _EquiposGuardadosState
   // TARJETA DE EQUIPO GUARDADO
   // ==========================================
 
-  Widget tarjetaEquipo(
-      Map<String, dynamic> equipo,
-      ) {
-    final nombre =
-        equipo['nombre']?.toString() ?? 'Sin nombre';
+  Widget tarjetaEquipo(Map<String, dynamic> equipo) {
+    final nombre = equipo['nombre']?.toString() ?? 'Sin nombre';
 
-    final jugadores =
-        (equipo['jugadores'] as List?) ?? [];
+    final jugadores = (equipo['jugadores'] as List?) ?? [];
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -444,15 +377,9 @@ class _EquiposGuardadosState
       decoration: BoxDecoration(
         color: const Color(0xF7FFFFFF),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFFD9B48F),
-        ),
+        border: Border.all(color: const Color(0xFFD9B48F)),
         boxShadow: const [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 7,
-            offset: Offset(0, 3),
-          ),
+          BoxShadow(color: Colors.black26, blurRadius: 7, offset: Offset(0, 3)),
         ],
       ),
       child: Row(
@@ -463,9 +390,7 @@ class _EquiposGuardadosState
             decoration: BoxDecoration(
               color: ArenaColores.negro,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: ArenaColores.dorado,
-              ),
+              border: Border.all(color: ArenaColores.dorado),
             ),
             child: const Icon(
               Icons.shield,
@@ -478,8 +403,7 @@ class _EquiposGuardadosState
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   nombre,
@@ -494,7 +418,7 @@ class _EquiposGuardadosState
 
                 Text(
                   'Jugadores registrados: '
-                      '${jugadores.length}',
+                  '${jugadores.length}',
                   style: const TextStyle(
                     color: Color(0xFF625A58),
                     fontSize: 13,
@@ -505,11 +429,7 @@ class _EquiposGuardadosState
             ),
           ),
 
-          const Icon(
-            Icons.check_circle,
-            color: ArenaColores.rojo,
-            size: 22,
-          ),
+          const Icon(Icons.check_circle, color: ArenaColores.rojo, size: 22),
         ],
       ),
     );
@@ -523,16 +443,12 @@ class _EquiposGuardadosState
     final lista = equiposFiltrados;
 
     return Column(
-      crossAxisAlignment:
-      CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ArenaPanel(
           child: Row(
             children: [
-              const Icon(
-                Icons.groups,
-                color: ArenaColores.rojo,
-              ),
+              const Icon(Icons.groups, color: ArenaColores.rojo),
 
               const SizedBox(width: 10),
 
@@ -565,17 +481,13 @@ class _EquiposGuardadosState
           ArenaPanel(
             child: const Text(
               'No hay equipos guardados en '
-                  'este torneo y categoría.',
+              'este torneo y categoría.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: ArenaColores.negro,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: ArenaColores.negro, fontSize: 14),
             ),
           )
         else
-          for (final equipo in lista)
-            tarjetaEquipo(equipo),
+          for (final equipo in lista) tarjetaEquipo(equipo),
       ],
     );
   }
@@ -587,11 +499,7 @@ class _EquiposGuardadosState
   Widget encabezado() {
     return const Column(
       children: [
-        Icon(
-          Icons.folder_open,
-          size: 48,
-          color: ArenaColores.dorado,
-        ),
+        Icon(Icons.folder_open, size: 48, color: ArenaColores.dorado),
 
         SizedBox(height: 12),
 
@@ -605,18 +513,13 @@ class _EquiposGuardadosState
 
         Text(
           'Consulta los equipos registrados '
-              'según su torneo y categoría.',
+          'según su torneo y categoría.',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Colors.white,
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            shadows: [
-              Shadow(
-                color: Colors.black,
-                blurRadius: 5,
-              ),
-            ],
+            shadows: [Shadow(color: Colors.black, blurRadius: 5)],
           ),
         ),
       ],
@@ -630,89 +533,73 @@ class _EquiposGuardadosState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const ArenaBarraSuperior(
-        titulo: 'EQUIPOS GUARDADOS',
-      ),
+      appBar: const ArenaBarraSuperior(titulo: 'EQUIPOS GUARDADOS'),
 
       body: ArenaFondo(
         child: cargando
             ? const Center(
-          child: CircularProgressIndicator(
-            color: ArenaColores.dorado,
-          ),
-        )
+                child: CircularProgressIndicator(color: ArenaColores.dorado),
+              )
             : error != null
             ? Center(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: ArenaPanel(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    error!,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: cargarDatos,
-                    icon: const Icon(
-                      Icons.refresh,
-                    ),
-                    label: const Text(
-                      'REINTENTAR',
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: ArenaPanel(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: cargarDatos,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('REINTENTAR'),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-        )
+                ),
+              )
             : Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: 1100,
-            ),
-            child: ListView(
-              padding:
-              const EdgeInsets.all(18),
-              children: [
-                const SizedBox(height: 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: ListView(
+                    padding: const EdgeInsets.all(18),
+                    children: [
+                      const SizedBox(height: 12),
 
-                encabezado(),
+                      encabezado(),
 
-                const SizedBox(height: 27),
+                      const SizedBox(height: 27),
 
-                panelFiltros(),
+                      panelFiltros(),
 
-                const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-                if (torneoSeleccionado == null)
-                  const ArenaPanel(
-                    child: Text(
-                      'Selecciona un torneo '
-                          'para comenzar.',
-                      textAlign: TextAlign.center,
-                    ),
-                  )
-                else if (
-                categoriaSeleccionada == null
-                )
-                  const ArenaPanel(
-                    child: Text(
-                      'Ahora selecciona '
-                          'una categoría.',
-                      textAlign: TextAlign.center,
-                    ),
-                  )
-                else
-                  listaEquipos(),
+                      if (torneoSeleccionado == null)
+                        const ArenaPanel(
+                          child: Text(
+                            'Selecciona un torneo '
+                            'para comenzar.',
+                            textAlign: TextAlign.center,
+                          ),
+                        )
+                      else if (categoriaSeleccionada == null)
+                        const ArenaPanel(
+                          child: Text(
+                            'Ahora selecciona '
+                            'una categoría.',
+                            textAlign: TextAlign.center,
+                          ),
+                        )
+                      else
+                        listaEquipos(),
 
-                const SizedBox(height: 30),
-              ],
-            ),
-          ),
-        ),
+                      const SizedBox(height: 30),
+                    ],
+                  ),
+                ),
+              ),
       ),
     );
   }

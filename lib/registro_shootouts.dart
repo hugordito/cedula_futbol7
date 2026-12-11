@@ -4,12 +4,14 @@ class RegistroShootouts extends StatefulWidget {
   final Map<String, dynamic> equipoLocal;
   final Map<String, dynamic> equipoVisitante;
   final List<Map<String, dynamic>> intentosIniciales;
+  final String? Function(String lado, int numero)? bloqueoJugador;
 
   const RegistroShootouts({
     super.key,
     required this.equipoLocal,
     required this.equipoVisitante,
     required this.intentosIniciales,
+    this.bloqueoJugador,
   });
 
   @override
@@ -57,6 +59,10 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
     return lista
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
+        .where((j) {
+          final n = int.tryParse('${j['numero']}');
+          return n != null && widget.bloqueoJugador?.call(lado, n) == null;
+        })
         .toList();
   }
 
@@ -122,6 +128,14 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
       return;
     }
 
+    final bloqueo = widget.bloqueoJugador?.call(
+      ladoSeleccionado,
+      numeroJugadorSeleccionado!,
+    );
+    if (bloqueo != null) {
+      mostrarMensaje(bloqueo);
+      return;
+    }
     final listaLado = intentosDe(ladoSeleccionado);
 
     if (listaLado.length >= 8) {
@@ -144,7 +158,9 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
 
   void eliminarIntento(Map<String, dynamic> intento) {
     setState(() {
-      intentos.remove(intento);
+      intentos.removeWhere(
+        (e) => e['lado'] == intento['lado'] && e['orden'] == intento['orden'],
+      );
 
       final local = intentosDe('local');
       final visitante = intentosDe('visitante');
@@ -691,6 +707,18 @@ class _RegistroShootoutsState extends State<RegistroShootouts> {
                       texto: 'GUARDAR SHOOT OUTS EN LA CÉDULA',
                       icono: Icons.save_alt,
                       onPressed: () {
+                        for (final intento in intentos) {
+                          final n = int.tryParse('${intento['numero']}');
+                          if (n == null) continue;
+                          final bloqueo = widget.bloqueoJugador?.call(
+                            '${intento['lado']}',
+                            n,
+                          );
+                          if (bloqueo != null) {
+                            mostrarMensaje(bloqueo);
+                            return;
+                          }
+                        }
                         Navigator.pop(context, intentos);
                       },
                     ),
